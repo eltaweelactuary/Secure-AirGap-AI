@@ -1,8 +1,36 @@
 version: "3.9"
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Secure-AirGap-AI — Full Observability Stack
+# Services: app  |  prometheus  |  grafana
+#
+# Quick start:
+#   cp .env.example .env          # fill in GEMINI_API_KEY
+#   docker compose up --build -d
+#
+# Endpoints:
+#   App        → http://localhost:8080
+#   Metrics    → http://localhost:8080/metrics
+#   Prometheus → http://localhost:9090
+#   Grafana    → http://localhost:3000  (admin / see GF_SECURITY_ADMIN_PASSWORD)
+# ─────────────────────────────────────────────────────────────────────────────
+
+networks:
+  airgap-net:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
 services:
-  secure-airgap-ai:
-    build: .
+
+  # ── Main AI Application ─────────────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
     image: secure-airgap-ai:latest
     container_name: secure-airgap-ai
     restart: unless-stopped
@@ -10,9 +38,74 @@ services:
       - "8080:8080"
     env_file:
       - .env
+    networks:
+      - airgap-net
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=3)"]
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=4)"
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s
+    # Read-only root filesystem — only /tmp is writable (extra hardening)
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      - "com.secure-airgap.role=application"
+      - "com.secure-airgap.hackathon=DevOpsDays-Cairo-2026"
+
+  # ── Prometheus — metrics collection & DORA tracking ────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+      - "--web.enable-admin-api"
+    networks:
+      - airgap-net
+    depends_on:
+      - app
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      - "com.secure-airgap.role=monitoring"
+
+  # ── Grafana — dashboards & alerting ────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.3
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:-changeme}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_SERVER_ENABLE_GZIP=true
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - airgap-net
+    depends_on:
+      - prometheus
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      - "com.secure-airgap.role=monitoring"

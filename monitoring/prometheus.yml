@@ -1,0 +1,37 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Prometheus Configuration — Secure-AirGap-AI
+# Scrapes the FastAPI /metrics endpoint every 10 seconds.
+# ─────────────────────────────────────────────────────────────────────────────
+
+global:
+  scrape_interval: 10s          # how often to scrape targets
+  evaluation_interval: 10s      # how often to evaluate rules
+  scrape_timeout: 8s
+  external_labels:
+    project: "secure-airgap-ai"
+    environment: "hackathon"
+
+# ── Alerting rules (file-based, ready for future AlertManager wiring) ─────────
+# rule_files:
+#   - "alerts/*.yml"
+
+# ── Scrape configurations ─────────────────────────────────────────────────────
+scrape_configs:
+
+  # The FastAPI application — custom Prometheus metrics
+  - job_name: "secure-airgap-ai"
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "app:8080"          # Docker Compose service name
+        labels:
+          service: "airgap-app"
+          version: "2.0.0"
+
+  # Prometheus self-monitoring
+  - job_name: "prometheus"
+    static_configs:
+      - targets:
+          - "localhost:9090"
+        labels:
+          service: "prometheus"

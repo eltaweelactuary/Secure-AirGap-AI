@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Grafana Dashboard Provisioning — loads JSON dashboards from disk
+# ─────────────────────────────────────────────────────────────────────────────
+
+apiVersion: 1
+
+providers:
+  - name: "Secure-AirGap-AI"
+    orgId: 1
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false

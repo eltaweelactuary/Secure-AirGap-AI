@@ -1,0 +1,58 @@
+# Default-deny NetworkPolicy, matching the NSA/CISA Kubernetes Hardening
+# Guide's baseline recommendation. Egress is the interesting one here: because
+# the MediaPipe recognition engine is vendored (see static/mediapipe/, and
+# tests/test_app.py::TestVendoredRecognitionEngine), this app has NO external
+# dependency to call at runtime. That "zero network egress" claim in the
+# README stops being an assertion here and becomes a structurally enforced
+# fact — this Pod is denied every outbound connection except DNS.
+#
+# Adjust the ingress `from` block to match your cluster's actual monitoring
+# namespace name/labels if it differs from the `monitoring` convention below.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: secure-airgap-ai-default-deny
+  namespace: secure-airgap-ai
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: secure-airgap-ai
+  namespace: secure-airgap-ai
+  labels:
+    app.kubernetes.io/name: secure-airgap-ai
+    app.kubernetes.io/part-of: secure-airgap-ai
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: secure-airgap-ai
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Same-namespace clients (e.g. a test Job) and any Prometheus in a
+    # namespace labeled kubernetes.io/metadata.name=monitoring.
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # DNS only. No other egress exists for this app to need: gesture
+    # recognition is fully vendored/on-device, chat replies come from the
+    # local REPLY_DICTIONARY, and there is no AI-provider API to call.
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

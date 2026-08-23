@@ -3,7 +3,5 @@
 # browser (MediaPipe Hands + a local tensor dictionary in index.html).
 fastapi==0.141.1
 uvicorn[standard]==0.30.1
-python-multipart==0.0.30
 prometheus-client==0.20.0
 pydantic==2.13.4
-email-validator==2.1.1

@@ -43,4 +43,4 @@ def test_static_demo_has_no_backend_or_secret_coupling():
 def test_static_demo_discloses_it_is_a_simulation():
     html = _read_demo_html()
     assert "Static Demo Mode" in html
-    assert "لا يُرسل أي مفتاح Gemini" in html or "بدون أي طلب شبكة" in html
+    assert "بدون أي طلب شبكة" in html or "لا يوجد أي اتصال بأي خادم" in html

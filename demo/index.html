@@ -7,7 +7,7 @@
   <title>Secure-AirGap-AI — Static Demo Mode</title>
   <meta
     name="description"
-    content="Secure-AirGap-AI static, client-only interaction demo for DevOpsDays Cairo 2026. No backend, no Gemini calls, no network requests."
+    content="Secure-AirGap-AI static, client-only interaction demo for DevOpsDays Cairo 2026. No backend, no external AI API, no network requests."
   />
   <style>
     :root {
@@ -449,9 +449,9 @@
       <div>
         <strong>Static Demo Mode — client-only simulation.</strong>
         <p>
-          هذه الصفحة عرض ثابت يعمل بالكامل داخل المتصفح على GitHub Pages. لا يوجد اتصال بأي خادم،
-          ولا يُرسل أي مفتاح Gemini أو صورة أو نص عبر الشبكة. النسخة الحية الحقيقية بالذكاء الاصطناعي
-          تعمل محليًا عبر Docker وموصوفة في
+          هذه الصفحة عرض ثابت يعمل بالكامل داخل المتصفح على GitHub Pages. لا يوجد اتصال بأي خادم
+          ولا استخدام لأي خدمة ذكاء اصطناعي خارجية أو مفتاح API. النسخة الكاملة تتعرف على الإشارات
+          محليًا داخل المتصفح باستخدام قاموس Tensors ثابت (MediaPipe Hands)، وموصوفة بالتفصيل في
           <a href="../README.md">README المشروع</a>.
         </p>
       </div>
@@ -459,11 +459,11 @@
 
     <section class="hero">
       <div class="card">
-        <h1>من إشارة إلى <strong>محادثة كاملة</strong><br />بدون أي تعقيد تقني</h1>
+        <h1>من إشارة إلى <strong>محادثة كاملة</strong><br />بلا إنترنت وبلا خادم ذكاء اصطناعي</h1>
         <p class="lead">
-          عرض تفاعلي يوضح رحلة مستخدم أصم مع خدمة العملاء: من التقاط إشارة، إلى نص عربي قابل
-          للتعديل، إلى رد فوري بلهجة مصرية. صُمم هذا العرض ليكون آمنًا وقابلًا للنشر مجانًا من
-          مستودع GitHub بدون أي بنية تحتية.
+          عرض تفاعلي يوضح رحلة مستخدم أصم مع خدمة العملاء: من التقاط إشارة، إلى تعرّف محلي فوري
+          بواسطة قاموس Tensors، إلى رد فوري بلهجة مصرية. النظام الكامل يعمل على الجهاز نفسه بدون
+          أي استدعاء AI خارجي.
         </p>
         <div class="quicklinks">
           <a class="btn primary" href="#samples">جرّب العرض التفاعلي</a>
@@ -471,18 +471,18 @@
         </div>
       </div>
       <div class="card facts">
-        <div class="fact"><span class="dot"></span><span><b>بلا خادم:</b> HTML/CSS/JS فقط، بلا Docker أو FastAPI أو Socket.IO.</span></div>
-        <div class="fact"><span class="dot"></span><span><b>بلا أسرار:</b> لا يحتوي أي ملف هنا على مفتاح Gemini أو رمز وصول.</span></div>
-        <div class="fact"><span class="dot"></span><span><b>بلا اتصال شبكي:</b> افتح Network tab في المتصفح وستجدها فارغة أثناء الاستخدام.</span></div>
-        <div class="fact"><span class="dot"></span><span><b>نسخة حية منفصلة:</b> يشغّلها المقيّم محليًا عبر Docker Compose مع مفتاح Gemini حقيقي.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>بلا خادم AI:</b> التعرف على الإشارات يتم بالكامل داخل المتصفح، بلا Gemini أو أي API خارجي.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>بلا أسرار:</b> لا يحتوي هذا المشروع على أي مفتاح API من أي نوع.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>بلا اتصال شبكي (لهذا العرض):</b> افتح Network tab في المتصفح وستجدها فارغة أثناء الاستخدام.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>النسخة الكاملة:</b> تستخدم MediaPipe Hands + قاموس Tensors محلي، وتعمل عبر Docker Compose كمنصة DevOps حول المحرك.</span></div>
       </div>
     </section>
 
     <h2 class="section">رحلة المستخدم</h2>
     <div class="journey">
       <div class="step"><div class="num">1</div><b>SIGN</b><span>المستخدم يشير أمام الكاميرا</span></div>
-      <div class="step"><div class="num">2</div><b>PROTECT</b><span>فلترة الحركة والمدخلات</span></div>
-      <div class="step"><div class="num">3</div><b>TRANSLATE</b><span>تحويل الإشارة إلى نص عربي</span></div>
+      <div class="step"><div class="num">2</div><b>TENSORIZE</b><span>استخراج نقاط اليد (Tensor) محليًا</span></div>
+      <div class="step"><div class="num">3</div><b>MATCH</b><span>مقارنة القاموس المحلي وتحديد الكلمة</span></div>
       <div class="step"><div class="num">4</div><b>CORRECT</b><span>المستخدم يعدّل النص عند الحاجة</span></div>
       <div class="step"><div class="num">5</div><b>ASSIST</b><span>رد خدمة عملاء بلهجة مصرية</span></div>
     </div>
@@ -520,15 +520,15 @@
         </div>
         <div id="reply-box">سيظهر رد المساعد الافتراضي هنا بعد الإرسال.</div>
         <p class="cameraNote">
-          لا تُستخدم الكاميرا في هذا العرض الثابت. النسخة الحية فقط تطلب صلاحية الكاميرا لإرسال إطار
-          واحد مضغوط إلى Gemini عبر خادم محلي.
+          لا تُستخدم الكاميرا في هذا العرض الثابت. النسخة الكاملة تطلب صلاحية الكاميرا فقط لتشغيل
+          MediaPipe Hands محليًا؛ لا تُرسل أي صورة لأي خادم أو خدمة ذكاء اصطناعي خارجية.
         </p>
       </div>
     </div>
 
     <footer>
       <span>© DevOpsDays Cairo 2026 · Team Takamol · Secure-AirGap-AI</span>
-      <span>Static demo — see <a href="../README.md">README</a> for the live Docker/Gemini deployment.</span>
+      <span>Static demo — see <a href="../README.md">README</a> for the full on-device engine and DevOps platform.</span>
     </footer>
   </div>
 

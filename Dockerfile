@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# Secure-AirGap-AI — production runtime image (no secrets are copied into it).
+# Secure-AirGap-AI — production runtime image. No AI-provider secret is used:
+# gesture recognition runs on-device in the browser.
 
 FROM python:3.11-slim AS builder
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

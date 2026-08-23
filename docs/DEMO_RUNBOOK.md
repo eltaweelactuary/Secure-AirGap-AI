@@ -2,34 +2,20 @@
 
 ## Judge narrative (90 seconds)
 
-> **Secure-AirGap-AI is a local-first accessibility service for Egyptian Sign Language.**
-> The browser, FastAPI service, operational telemetry, Prometheus, Grafana, and logs run on one local machine. Only the minimum inference payload crosses a controlled outbound path directly to Gemini; frames are never persisted by our application. We combine inclusive AI with a deployable, observable, and security-aware operating model.
+> **Secure-AirGap-AI is an on-device accessibility service for Egyptian Sign Language.**
+> Gesture recognition runs entirely inside the user's browser using MediaPipe Hands and a local tensor dictionary — no image, video frame, or biometric data is ever sent to any server. The FastAPI platform around it handles authentication, rate limiting, structured logs, and a local rule-based Egyptian-Arabic reply engine. There is no external AI API, no API key, and no ongoing inference cost anywhere in this system.
 
-## Before judges join (15 minutes)
+## Before judges join (10 minutes)
 
-1. Confirm Docker Desktop is running and you are signed in to GitHub in a browser.
-2. Create a Google AI Studio API key that is allowed for the selected free-tier model.
-3. Prepare the local Docker secret, **without placing the key in Git or chat**:
-
-   ```powershell
-   New-Item -ItemType Directory -Force .secrets
-   Set-Content -NoNewline .secrets/gemini_api_key "YOUR_GEMINI_API_KEY"
-   ```
-
-   Or use AWS Secrets Manager with least-privilege AWS credentials:
-
-   ```powershell
-   .\scripts\fetch_secret_from_aws.ps1 -SecretId secure-airgap-ai/gemini-api-key -Region eu-central-1
-   ```
-
-4. Copy `.env.example` to `.env`; set a unique `GF_SECURITY_ADMIN_PASSWORD`. For a private laptop-only demo, leave `APP_ACCESS_KEY` empty. For a shared network, set a strong value and enter it into the UI when prompted.
-5. Start the stack:
+1. Confirm Docker Desktop is running.
+2. Copy `.env.example` to `.env`; set a unique `GF_SECURITY_ADMIN_PASSWORD`. For a private laptop-only demo, leave `APP_ACCESS_KEY` empty. For a shared network, set a strong value and enter it into the UI when prompted.
+3. There is no AI-provider key to prepare — skip straight to starting the stack:
 
    ```powershell
    docker compose up --build -d
    ```
 
-6. Validate before presenting:
+4. Validate before presenting:
 
    ```powershell
    Invoke-RestMethod http://localhost:8080/api/v1/health
@@ -37,40 +23,43 @@
    Start-Process http://localhost:3000
    ```
 
-7. Open Grafana and select **Secure-AirGap-AI — Observability Dashboard**. Generate two or three translations so the charts contain data.
-8. Keep one browser tab open at GitHub Actions showing the latest successful pipeline run.
+5. Open Grafana and select **Secure-AirGap-AI — Observability Dashboard**. Send a couple of chat messages so the charts contain data.
+6. Keep one browser tab open at GitHub Actions showing the latest successful pipeline run.
+7. Open browser DevTools (F12) → Network tab, ready to show it stays empty during gesture recognition.
 
 ## Five-minute live demo flow
 
 | Time | What to show | What to say |
 |---|---|---|
-| 0:00–0:30 | UI and camera | “The user signs naturally. Frames are motion-gated in the browser, resized, validated, and processed in memory.” |
-| 0:30–1:20 | Sign one clear supported phrase; edit/send text | “A controlled Gemini call translates the gesture. The Arabic text can be corrected before a concise customer-service reply.” |
-| 1:20–2:10 | Grafana latency, request, and error panels | “This is not just a chatbot. We expose request latency, AI latency, error rates, WebSocket connections, and free-tier protection events.” |
-| 2:10–3:00 | Docker Compose and `/api/v1/health` | “The application, Prometheus, and Grafana launch through one reproducible Compose command. The service runs as a non-root user with a read-only filesystem.” |
-| 3:00–4:00 | GitHub Actions | “Every change runs formatting, SAST, tests, image build, and vulnerability scanning before an image is published using the short-lived GitHub Actions token.” |
-| 4:00–5:00 | Security/impact closing | “We avoid persistent video storage, keep secrets out of images and Git, and cap global Gemini usage to protect the free-tier demo from an uncontrolled camera loop.” |
+| 0:00–0:30 | UI and camera | "The user signs naturally. MediaPipe Hands extracts landmarks locally, entirely inside this browser tab." |
+| 0:30–1:20 | Sign one clear supported gesture; show DevTools Network staying empty | "Recognition and the tensor-dictionary match both run on-device. No image or video ever leaves this page." |
+| 1:20–2:10 | Edit/send text; show local reply | "The recognized word is editable before it triggers a deterministic, zero-cost local reply — no AI model call." |
+| 2:10–2:50 | Grafana latency, request, and error panels | "We expose request latency, error rates, and reply-match statistics — real runtime signals, not a chatbot facade." |
+| 2:50–3:40 | Docker Compose and `/api/v1/health` | "The application, Prometheus, and Grafana launch through one reproducible Compose command. The service runs as a non-root user with a read-only filesystem, and there is no AI secret to mount." |
+| 3:40–4:40 | GitHub Actions | "Every change runs formatting, SAST, tests, image build, and vulnerability scanning before an image is published using the short-lived GitHub Actions token. A second guarded workflow deploys our static GitHub Pages demo." |
+| 4:40–5:00 | Closing | "Zero external AI dependency means zero secrets to leak and zero quota to run out of — a stronger reliability story for a live demo." |
 
-## Demo phrases
+## Demo gestures
 
-Rehearse only gestures the model recognizes reliably. Keep a typed fallback ready:
+Rehearse only the gestures in the built-in dictionary (`GESTURE_DICTIONARY` in `index.html`):
 
-- `مساعدة` — show customer-service intent.
-- `شكراً` — show short sign translation.
-- `أريد مساعدة` — show correction/accumulation then chat.
+- Open hand → recognized as `سلام`.
+- Thumbs-up → recognized as `تمام`.
+- Closed fist → recognized as `لا`.
+- Partially open hand → recognized as `مساعدة`.
 
-Do not claim certified Egyptian Sign Language accuracy. Present this as a high-level prototype requiring community-led dataset evaluation before production use.
+Do not claim certified Egyptian Sign Language accuracy. Present this as a high-level prototype with a small, extensible demonstration dictionary.
 
 ## Contingencies
 
 | Failure | Recovery statement/action |
 |---|---|
-| Gemini returns 429 | “The free-tier guard intentionally protects quota. The dashboard records that event.” Wait for the displayed retry time, then use the typed chat fallback. |
-| Camera permission issue | Use the typed sentence box to demonstrate the chat and switch to a 60–90 second backup screen recording. |
-| Internet/CDN unavailable | Explain that controlled Gemini egress is required by the selected inference provider; show the local FastAPI health, Compose configuration, and recorded end-to-end demo. |
-| Grafana empty | Generate one chat and one translation, wait 10 seconds for the Prometheus scrape, refresh the dashboard. |
+| Recognition does not match | State that the threshold is intentionally conservative for reliability; retry once with a clearer gesture, then use the typed text box. |
+| Camera permission issue | Use the typed sentence box to demonstrate the local reply engine and dashboard, then switch to a 60–90 second backup screen recording. |
+| MediaPipe CDN unavailable (first load only) | Show the GitHub Pages static demo instead, or the backup recording; this is the only network dependency in the whole project and only applies before the library is cached. |
+| Grafana empty | Send one chat message, wait 10 seconds for the Prometheus scrape, refresh the dashboard. |
 | Docker issue | Run the application locally with `python app.py` and use the recorded Grafana evidence. |
 
 ## Honest DORA positioning
 
-The current prototype demonstrates **deployment frequency evidence** via GitHub Actions history and runtime reliability indicators via Prometheus. It does not fabricate lead time, change-failure rate, or MTTR. The production roadmap is to emit deployment events and integrate incident/recovery timestamps so all four DORA metrics are measured from real data.
+The current prototype demonstrates **deployment frequency evidence** via GitHub Actions history and runtime reliability indicators via Prometheus. It does not fabricate lead time, change-failure rate, or MTTR. The production roadmap is to emit deployment events and integrate incident/recovery timestamps so all four DORA metrics are measured from real data, alongside growing the on-device gesture dictionary with community-validated signs.

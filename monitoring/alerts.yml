@@ -8,10 +8,10 @@ groups:
           severity: critical
         annotations:
           summary: Secure-AirGap-AI is not being scraped by Prometheus.
-      - alert: GeminiFreeTierGuardActive
-        expr: increase(airgap_gemini_throttled_total[5m]) > 0
+      - alert: SecureAirgapHighErrorRate
+        expr: increase(airgap_errors_total[5m]) > 20
         for: 30s
         labels:
           severity: warning
         annotations:
-          summary: The local guard is protecting the Gemini free-tier quota.
+          summary: Elevated application error rate in the last 5 minutes.

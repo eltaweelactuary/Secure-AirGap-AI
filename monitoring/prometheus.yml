@@ -16,7 +16,7 @@ scrape_configs:
       - targets: [app:8080]
         labels:
           service: airgap-app
-          version: "2.1.0"
+          version: "3.0.0"
   - job_name: prometheus
     static_configs:
       - targets: [localhost:9090]

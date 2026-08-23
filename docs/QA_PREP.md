@@ -1,59 +1,59 @@
 # Secure-AirGap-AI — Judge Q&A Preparation
 
-Use short, precise answers. Do not overclaim model accuracy, full air-gapping, or full DORA coverage.
+Use short, precise answers. Do not overclaim model accuracy, the size of the gesture dictionary, or full DORA coverage.
 
 ## Architecture and trust boundary
 
-### “Is this really air-gapped when Gemini is remote?”
+### "Is this really zero-dependency, or is there a hidden AI API somewhere?"
 
-> “No. The accurate description is local-first with controlled Gemini egress. The application, session, logs, monitoring, and runtime stay local. One explicit outbound HTTPS path carries the minimum inference payload directly to Gemini. A future provider adapter can replace Gemini with a local model for true zero-egress inference.”
+> "There is genuinely no external AI API in this project. Gesture recognition runs entirely in the browser using MediaPipe Hands plus a local tensor dictionary. You can open DevTools Network during recognition and confirm no request leaves the page. The FastAPI backend never receives an image, video frame, or biometric payload — only the matched word label as text."
 
-### “Do you persist camera frames?”
+### "Do you persist camera frames?"
 
-> “No. The service decodes frames in memory, validates them, sends the minimum required payload for inference, and discards them. It does not use a database or write image content into application logs.”
+> "No image or video frame ever reaches our backend at all — recognition happens entirely in the browser process. The backend only ever sees a short recognized-word string and free-text chat input, never image data."
 
-### “Why Gemini instead of a fully local model?”
+### "Why on-device recognition instead of a cloud AI model?"
 
-> “For the hackathon prototype, Gemini provides a practical multimodal baseline with a simple API. We deliberately isolated inference in one backend boundary so that a local vision-language model can replace it later without changing the UI, observability, security controls, or delivery path.”
+> "We deliberately removed the earlier cloud-AI dependency. A small, local, auditable tensor dictionary avoids API keys, rate limits, billing, and outages entirely, and every gesture in it can be reviewed as plain code in a pull request."
 
-## Free tier and resilience
+## Scope and resilience
 
-### “What prevents the camera from exhausting the free tier?”
+### "How many gestures does the dictionary support today?"
 
-> “Two layers. The browser sends frames only after meaningful motion, and the backend uses a shared quota governor with a minimum interval and request-per-minute ceiling. A quota event becomes an observable, recoverable 429—not a hidden retry storm.”
+> "A small demonstration set of canonical hand poses. This is a proof-of-concept dictionary, not a certified Egyptian Sign Language interpreter. Extending it needs no training pipeline — just a new reference tensor and a matching reply."
 
-### “What happens when Gemini is unavailable?”
+### "What happens when recognition doesn't match anything?"
 
-> “The UI gets a clear retry message, the event is counted in Prometheus, and the operator can see it in Grafana. The typed correction and chat demonstration remain available as the presentation fallback.”
+> "The UI simply waits for a clearer gesture; there is no error state to recover from because there is no external call that can fail or throttle."
 
 ## Security and delivery
 
-### “How do you manage the Gemini key?”
+### "What secrets does this project manage?"
 
-> “For Docker, the key is mounted as a runtime secret file. It is not in source code, the image, or GitHub Actions. The repository includes an optional AWS Secrets Manager retrieval script for a least-privilege local secret-preparation workflow.”
+> "None related to AI. There is no AI-provider key anywhere in source code, the Docker image, or GitHub Actions. The only optional secret is a local `APP_ACCESS_KEY` gate for the chat endpoint, checked with a constant-time comparison."
 
-### “Why use an application access key?”
+### "Why use an application access key if there's no AI cost to protect?"
 
-> “It is an optional additional gate for a shared network. It is checked with a constant-time comparison on both REST endpoints and the initial Socket.IO handshake. By default the published ports are localhost-only.”
+> "It's a simple, optional gate for a shared network so the local reply endpoint isn't open to anyone on the same Wi-Fi. By default the published ports are localhost-only anyway."
 
-### “What happens in CI?”
+### "What happens in CI?"
 
-> “The pipeline runs Black, Flake8, Bandit, pytest with coverage, Docker build, and a Trivy vulnerability gate. Only after success can GitHub Actions publish to GHCR using the short-lived GITHUB_TOKEN. Gemini credentials are intentionally absent from CI.”
+> "The pipeline runs Black, Flake8, Bandit, pytest with coverage, Docker build, and a Trivy vulnerability gate. Only after success can GitHub Actions publish to GHCR using the short-lived GITHUB_TOKEN. A second, independently guarded workflow deploys our static GitHub Pages demo, and an automated test fails that deployment if the static page ever gains a backend or API-key dependency."
 
 ## Impact and evaluation
 
-### “How does this align with the hackathon tracks?”
+### "How does this align with the hackathon tracks?"
 
-> “It accelerates AI development through a repeatable backend and free-tier controls; it automates operations through Compose, health checks, monitoring, alerts, and CI gates; and it addresses a practical accessibility workflow for customer-service organizations.”
+> "It accelerates AI development with a repeatable, dependency-free backend; it automates operations through Compose, health checks, monitoring, alerts, and CI gates; and it addresses a practical accessibility workflow for customer-service organizations."
 
-### “Which DORA metrics do you demonstrate?”
+### "Which DORA metrics do you demonstrate?"
 
-> “We provide deployment-frequency evidence through successful main-branch image publications and runtime reliability signals through Prometheus. We do not claim lead time, change-failure rate, or MTTR until real deployment and incident events exist to measure them.”
+> "We provide deployment-frequency evidence through successful main-branch image publications and runtime reliability signals through Prometheus. We do not claim lead time, change-failure rate, or MTTR until real deployment and incident events exist to measure them."
 
-### “How accurate is the sign recognition?”
+### "How accurate is the sign recognition?"
 
-> “This is a high-level prototype. We do not claim certification or production-level Egyptian Sign Language accuracy. Production requires evaluation with the deaf community, consent-led data collection, dialect coverage, and a formal benchmark.”
+> "This is a high-level prototype with a small demonstration dictionary. We do not claim certification or production-level Egyptian Sign Language accuracy. Production requires evaluation with the deaf community, consent-led data collection, dialect coverage, and a formal benchmark against a much larger sign vocabulary."
 
 ## Strong closing line
 
-> “Our innovation is not only the AI interaction. It is making that interaction testable, governed, reproducible, observable, and honest about its operational boundaries.”
+> "Our innovation is not only the accessibility interaction. It is making that interaction run entirely on the user's device, with nothing to leak, nothing to meter, and everything to audit."

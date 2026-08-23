@@ -1,5 +1,6 @@
 # Secure-AirGap-AI local demo stack. All published ports bind to localhost.
-# Before startup create .secrets/gemini_api_key (see scripts/fetch_secret_from_aws.ps1).
+# No AI-provider secret is required: gesture recognition runs on-device in the
+# browser. This stack is the DevOps platform (auth, metrics, monitoring) around it.
 
 name: secure-airgap-ai
 
@@ -10,10 +11,6 @@ networks:
 volumes:
   prometheus_data:
   grafana_data:
-
-secrets:
-  gemini_api_key:
-    file: ./.secrets/gemini_api_key
 
 services:
   app:
@@ -28,10 +25,7 @@ services:
     env_file:
       - .env
     environment:
-      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
       HOST: 0.0.0.0
-    secrets:
-      - gemini_api_key
     networks:
       - airgap-net
     healthcheck:

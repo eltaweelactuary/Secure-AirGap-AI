@@ -29,6 +29,7 @@ RUN apt-get update \
 COPY --from=builder /install /usr/local
 WORKDIR /app
 COPY app.py index.html ./
+COPY static ./static
 RUN groupadd --gid 10001 appgroup \
     && useradd --uid 10001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser \
     && chown -R appuser:appgroup /app \
@@ -36,6 +37,10 @@ RUN groupadd --gid 10001 appgroup \
               /usr/local/lib/python3.11/site-packages/setuptools* \
               /usr/local/lib/python3.11/site-packages/pkg_resources \
               /usr/local/bin/pip* 2>/dev/null || true
+# Declared this late so varying BUILD_DATE on every CI run doesn't bust the
+# cache for the (expensive, identical-across-builds) layers above it.
+ARG BUILD_DATE=""
+ENV BUILD_DATE=${BUILD_DATE}
 USER appuser
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

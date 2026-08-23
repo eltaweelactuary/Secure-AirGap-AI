@@ -16,16 +16,19 @@ import os
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     REGISTRY,
     Counter,
+    Gauge,
     Histogram,
     generate_latest,
 )
@@ -56,9 +59,46 @@ logger = logging.getLogger("secure_airgap_ai")
 APP_VERSION = "3.0.0"
 BASE_DIR = Path(__file__).resolve().parent
 
+# The vendored MediaPipe engine (see static/mediapipe/, index.html, and
+# tests/test_app.py::TestVendoredRecognitionEngine) is what recognition
+# depends on at runtime. Checked once at import time against a read-only
+# container filesystem, so a single startup check is sufficient.
+_EXPECTED_VENDORED_ASSETS = (
+    "static/mediapipe/vision_bundle.mjs",
+    "static/mediapipe/wasm/vision_wasm_internal.js",
+    "static/mediapipe/wasm/vision_wasm_internal.wasm",
+    "static/mediapipe/models/hand_landmarker.task",
+)
+
 
 def _bool_env(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _parse_build_date() -> str:
+    """ISO-8601 build timestamp baked in at Docker build time (see the
+    Dockerfile's BUILD_DATE ARG/ENV and the `build` job in main.yml).
+
+    Empty for local `python app.py` runs, where there is no real build
+    event -- that's reported honestly as "unknown" rather than substituting
+    the process start time, which would silently look like a fresh build to
+    anyone alerting on this value.
+    """
+    return os.getenv("BUILD_DATE", "").strip()
+
+
+def _build_timestamp_seconds(build_date: str) -> float:
+    if not build_date:
+        return 0.0
+    try:
+        return datetime.fromisoformat(build_date.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        logger.warning("BUILD_DATE=%r is not a valid ISO-8601 timestamp; ignoring", build_date)
+        return 0.0
+
+
+def _count_missing_vendored_assets() -> int:
+    return sum(1 for rel in _EXPECTED_VENDORED_ASSETS if not (BASE_DIR / rel).is_file())
 
 
 def _read_secret(name: str) -> str:
@@ -103,6 +143,28 @@ ERROR_COUNT = Counter("airgap_errors_total", "Application errors", ["type"])
 CHAT_MESSAGES_COUNT = Counter(
     "airgap_chat_messages_total", "Chat messages processed by the local reply engine", ["matched"]
 )
+
+# Freshness signals. This process cannot know whether a newer image exists
+# anywhere else -- it has no network egress by design (see README, "Honest
+# architecture") -- so it only ever reports what it actually knows about
+# itself: when it was built, and whether its own vendored assets are intact.
+# Deciding what "too old" means, and comparing against what's available on
+# the low side, is the ingest gate's job at the next transport cycle (see
+# ingest_gate/README.md), not something faked here.
+BUILD_DATE = _parse_build_date()
+BUILD_TIMESTAMP = Gauge(
+    "airgap_build_timestamp_seconds",
+    "Unix timestamp this running image was built (from BUILD_DATE); "
+    "0 if unknown (e.g. a local `python app.py` run outside Docker).",
+)
+BUILD_TIMESTAMP.set(_build_timestamp_seconds(BUILD_DATE))
+VENDORED_ASSETS_MISSING = Gauge(
+    "airgap_vendored_engine_assets_missing",
+    "Count of expected vendored MediaPipe engine assets not found at "
+    "startup. 0 is healthy; nonzero means gesture recognition will fail "
+    "even though this backend is up and healthy.",
+)
+VENDORED_ASSETS_MISSING.set(_count_missing_vendored_assets())
 
 # A small, fully local, deterministic Egyptian-Arabic reply dictionary.
 # No AI model or external API is involved; this is intentionally simple and
@@ -176,6 +238,8 @@ class HealthResponse(BaseModel):
     engine: str
     access_key_required: bool
     version: str
+    build_date: str
+    vendored_assets_ok: bool
 
 
 async def verify_access_key(request: Request) -> None:
@@ -216,6 +280,9 @@ fastapi_app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "X-App-Key"],
 )
+# Vendored MediaPipe runtime (JS bundle, WASM, hand-landmarker model). Served
+# from this app so index.html never fetches anything from a CDN at runtime.
+fastapi_app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
 @fastapi_app.middleware("http")
@@ -255,6 +322,8 @@ async def health_check() -> HealthResponse:
         engine="on-device-tensor-dictionary",
         access_key_required=bool(APP_ACCESS_KEY),
         version=APP_VERSION,
+        build_date=BUILD_DATE or "unknown",
+        vendored_assets_ok=_count_missing_vendored_assets() == 0,
     )
 
 

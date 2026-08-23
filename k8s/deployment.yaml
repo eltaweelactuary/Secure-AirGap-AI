@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secure-airgap-ai
+  namespace: secure-airgap-ai
+  labels:
+    app.kubernetes.io/name: secure-airgap-ai
+    app.kubernetes.io/part-of: secure-airgap-ai
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: secure-airgap-ai
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: secure-airgap-ai
+        app.kubernetes.io/part-of: secure-airgap-ai
+      annotations:
+        # Consumed if a Prometheus Operator / kube-prometheus-stack is already
+        # running in the cluster; this app ships no in-cluster Prometheus or
+        # Grafana of its own (see k8s/README.md for why, and the Compose path
+        # for a self-contained local alternative).
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: secure-airgap-ai
+          # Pin by digest in any real deployment (see docs/AIRGAP_FRAMEWORK.md,
+          # "Provenance" — `:latest` is fine for local dev/lint only). The CI
+          # pipeline publishes both the moving tag and an immutable digest.
+          image: ghcr.io/eltaweelactuary/secure-airgap-ai:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: secure-airgap-ai-config
+          env:
+            # See k8s/secret.example.yaml: if the Secret doesn't exist, this
+            # optional volume mounts empty, the file read fails safely inside
+            # app.py's _read_secret(), and APP_ACCESS_KEY resolves to "" — the
+            # access gate is simply off, matching Compose's unset-key behavior.
+            - name: APP_ACCESS_KEY_FILE
+              value: /var/run/secrets/app-access-key/APP_ACCESS_KEY
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: access-key
+              mountPath: /var/run/secrets/app-access-key
+              readOnly: true
+          startupProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 4
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        - name: access-key
+          secret:
+            secretName: secure-airgap-ai-access-key
+            optional: true
+            defaultMode: 0440

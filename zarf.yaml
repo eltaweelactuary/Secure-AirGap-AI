@@ -1,0 +1,27 @@
+kind: ZarfPackageConfig
+metadata:
+  name: secure-airgap-ai
+  description: >-
+    Secure-AirGap-AI: on-device Egyptian Sign Language assistant plus the
+    DevSecOps platform around it, packaged for delivery across an air gap.
+    Gesture recognition is fully vendored (no CDN dependency); the only
+    external image pulled at package-create time is the app's own container.
+  version: "3.0.0"
+  authors: Team Takamol
+
+components:
+  - name: secure-airgap-ai-app
+    required: true
+    description: >-
+      Namespace, config, network policy, and Deployment/Service for the app.
+      Does not include monitoring/grafana — the Compose stack in this repo is
+      the self-contained local-monitoring path (see docker-compose.yml); this
+      component is meant to run alongside a cluster's existing
+      Prometheus/Grafana (see the prometheus.io/* annotations in k8s/).
+    manifests:
+      - name: secure-airgap-ai-manifests
+        namespace: secure-airgap-ai
+        kustomizations:
+          - k8s
+    images:
+      - ghcr.io/eltaweelactuary/secure-airgap-ai:latest

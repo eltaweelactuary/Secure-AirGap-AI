@@ -20,3 +20,4 @@ Materials prepared for the **DevOpsDays Cairo 2026 Hackathon** pre-final evaluat
 
 - [`README.md`](../README.md) — technical overview and quick start
 - [`CHANGELOG.md`](../CHANGELOG.md) — full audit trail of what was built, changed, and improved
+- [`AIRGAP_FRAMEWORK.md`](./AIRGAP_FRAMEWORK.md) — the general framework this project is a reference implementation of: threat model, control-to-practice mapping, SLSA self-assessment, and honest limitations. Read this to answer "why is it built this way," not just "what does it do."

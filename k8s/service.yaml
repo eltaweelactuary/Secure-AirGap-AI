@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: secure-airgap-ai
+  namespace: secure-airgap-ai
+  labels:
+    app.kubernetes.io/name: secure-airgap-ai
+    app.kubernetes.io/part-of: secure-airgap-ai
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+    prometheus.io/path: "/metrics"
+spec:
+  # ClusterIP only: matches the Compose stack's 127.0.0.1-only publishing —
+  # nothing here is exposed outside the cluster by default. Front it with an
+  # Ingress/Gateway (and TLS) deliberately if external access is needed.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: secure-airgap-ai
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

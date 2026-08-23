@@ -15,3 +15,28 @@ groups:
           severity: warning
         annotations:
           summary: Elevated application error rate in the last 5 minutes.
+      # airgap_build_timestamp_seconds == 0 means BUILD_DATE was never set
+      # (a local `python app.py` run outside Docker, or an image built
+      # without the CI --build-arg) -- excluded below so those deployments
+      # don't spuriously alert forever on an unknowable age.
+      - alert: SecureAirgapImageStale
+        expr: airgap_build_timestamp_seconds > 0 and (time() - airgap_build_timestamp_seconds) > 30 * 24 * 3600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            The running image is over 30 days old. Rebuild and redeploy to
+            pick up base-image security patches -- an old image doesn't fail
+            any health check, so nothing else will surface this.
+      - alert: SecureAirgapVendoredAssetsMissing
+        expr: airgap_vendored_engine_assets_missing > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: >-
+            One or more vendored MediaPipe engine assets are missing.
+            Gesture recognition will fail even though the backend itself
+            reports healthy -- see static/mediapipe/ and the Dockerfile's
+            COPY static ./static.

@@ -4,8 +4,7 @@
     { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0" },
     { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" },
     { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" },
-    { "type": "panel", "id": "stat", "name": "Stat", "version": "" },
-    { "type": "panel", "id": "gauge", "name": "Gauge", "version": "" }
+    { "type": "panel", "id": "stat", "name": "Stat", "version": "" }
   ],
   "annotations": { "list": [] },
   "description": "Secure-AirGap-AI — Real-time Observability Dashboard | DevOpsDays Cairo 2026",
@@ -83,12 +82,14 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "red", "value": null },
               { "color": "yellow", "value": 0.5 },
-              { "color": "red", "value": 2 }
+              { "color": "green", "value": 0.8 }
             ]
           },
-          "unit": "s"
+          "unit": "percentunit",
+          "max": 1,
+          "min": 0
         },
         "overrides": []
       },
@@ -97,12 +98,12 @@
       "options": { "colorMode": "background", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"] } },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum(rate(airgap_ai_response_latency_seconds_bucket[5m])) by (le, operation))",
-          "legendFormat": "p95 {{operation}}",
+          "expr": "sum(rate(airgap_chat_messages_total{matched=\"true\"}[5m])) / sum(rate(airgap_chat_messages_total[5m]))",
+          "legendFormat": "Match rate",
           "refId": "A"
         }
       ],
-      "title": "AI Latency p95",
+      "title": "Local Reply Match Rate",
       "type": "stat"
     },
     {
@@ -138,20 +139,34 @@
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
-        "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" },
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "mappings": [
+            { "options": { "0": { "text": "OK" } }, "type": "value" },
+            { "options": { "from": 1, "to": 1000, "result": { "text": "MISSING" } }, "type": "range" }
+          ],
+          "unit": "short"
+        },
         "overrides": []
       },
       "gridPos": { "h": 4, "w": 5, "x": 19, "y": 1 },
       "id": 5,
-      "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "auto" },
       "targets": [
         {
-          "expr": "airgap_active_websocket_connections",
-          "legendFormat": "Active WS",
+          "expr": "airgap_vendored_engine_assets_missing",
+          "legendFormat": "Missing assets",
           "refId": "A"
         }
       ],
-      "title": "Active WebSocket Connections",
+      "title": "Vendored Engine Assets",
       "type": "stat"
     },
     {
@@ -213,32 +228,8 @@
       "collapsed": false,
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
       "id": 102,
-      "title": "🤖 AI Performance (Gemini)",
+      "title": "🔒 Freshness & Reply Engine",
       "type": "row"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": {
-        "defaults": { "color": { "mode": "palette-classic" }, "unit": "s", "custom": { "lineWidth": 2, "fillOpacity": 15 } },
-        "overrides": []
-      },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 15 },
-      "id": 20,
-      "options": { "legend": { "calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.50, sum(rate(airgap_ai_response_latency_seconds_bucket[5m])) by (le, operation))",
-          "legendFormat": "p50 {{operation}}",
-          "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, sum(rate(airgap_ai_response_latency_seconds_bucket[5m])) by (le, operation))",
-          "legendFormat": "p95 {{operation}}",
-          "refId": "B"
-        }
-      ],
-      "title": "Gemini API Latency by Operation",
-      "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
@@ -246,17 +237,49 @@
         "defaults": { "color": { "mode": "palette-classic" }, "unit": "short", "custom": { "lineWidth": 2, "fillOpacity": 15 } },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
-      "id": 21,
-      "options": { "legend": { "calcs": ["sum"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 15 },
+      "id": 20,
+      "options": { "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
       "targets": [
         {
-          "expr": "sum by (result_type) (increase(airgap_translations_total[5m]))",
-          "legendFormat": "{{result_type}}",
+          "expr": "sum by (matched) (rate(airgap_chat_messages_total[5m]))",
+          "legendFormat": "matched={{matched}}",
           "refId": "A"
         }
       ],
-      "title": "Sign Language Translation Results (5m)",
+      "title": "Local Reply Match Rate (detail)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "This process has no network egress, so it cannot know whether a newer image exists elsewhere -- it only reports how long it has been since it was built. Same 30-day threshold as the SecureAirgapImageStale alert (see monitoring/alerts.yml).",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 15 },
+              { "color": "red", "value": 30 }
+            ]
+          },
+          "unit": "d",
+          "custom": { "lineWidth": 2, "fillOpacity": 15 }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
+      "id": 21,
+      "options": { "legend": { "calcs": ["lastNotNull"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "expr": "(time() - airgap_build_timestamp_seconds) / 86400 and airgap_build_timestamp_seconds > 0",
+          "legendFormat": "Days since build",
+          "refId": "A"
+        }
+      ],
+      "title": "Deployed Image Age",
       "type": "timeseries"
     },
     {
@@ -314,5 +337,5 @@
   "timezone": "browser",
   "title": "Secure-AirGap-AI — Observability Dashboard",
   "uid": "secure-airgap-ai-v2",
-  "version": 1
+  "version": 2
 }

@@ -56,7 +56,7 @@ Do not claim certified Egyptian Sign Language accuracy. Present this as a high-l
 |---|---|
 | Recognition does not match | State that the threshold is intentionally conservative for reliability; retry once with a clearer gesture, then use the typed text box. |
 | Camera permission issue | Use the typed sentence box to demonstrate the local reply engine and dashboard, then switch to a 60–90 second backup screen recording. |
-| MediaPipe CDN unavailable (first load only) | Show the GitHub Pages static demo instead, or the backup recording; this is the only network dependency in the whole project and only applies before the library is cached. |
+| Docker image not yet built | The MediaPipe runtime is vendored in the image (`static/mediapipe/`), so there is no CDN call at page-load time to fail. Run `docker compose up --build` ahead of time with internet available; after that, the stack runs with zero runtime egress. |
 | Grafana empty | Send one chat message, wait 10 seconds for the Prometheus scrape, refresh the dashboard. |
 | Docker issue | Run the application locally with `python app.py` and use the recorded Grafana evidence. |
 

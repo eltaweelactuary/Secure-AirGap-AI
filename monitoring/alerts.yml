@@ -1,0 +1,17 @@
+groups:
+  - name: secure-airgap-ai-demo
+    rules:
+      - alert: SecureAirgapAppDown
+        expr: up{job="secure-airgap-ai"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Secure-AirGap-AI is not being scraped by Prometheus.
+      - alert: GeminiFreeTierGuardActive
+        expr: increase(airgap_gemini_throttled_total[5m]) > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: The local guard is protecting the Gemini free-tier quota.

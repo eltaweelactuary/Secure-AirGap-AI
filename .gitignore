@@ -14,3 +14,11 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+# Runtime Docker secrets and generated reports
+.secrets/
+coverage.xml
+bandit-report.json
+trivy-report.txt
+trivy-results.sarif
+.pytest_cache/

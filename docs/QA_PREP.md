@@ -1,84 +1,59 @@
-# Secure-AirGap-AI — Q&A Preparation
+# Secure-AirGap-AI — Judge Q&A Preparation
 
-Anticipated judge questions, organized by theme, with prepared answers. Read through these before the session — you don't need to memorize word-for-word, but know the substance cold.
+Use short, precise answers. Do not overclaim model accuracy, full air-gapping, or full DORA coverage.
 
----
+## Architecture and trust boundary
 
-## On "Air-Gapped" Claims
+### “Is this really air-gapped when Gemini is remote?”
 
-**Q: If you're calling the Gemini API over the internet, how is this actually "air-gapped"?**
+> “No. The accurate description is local-first with controlled Gemini egress. The application, session, logs, monitoring, and runtime stay local. One explicit outbound HTTPS path carries the minimum inference payload directly to Gemini. A future provider adapter can replace Gemini with a local model for true zero-egress inference.”
 
-> "Fair challenge — we use 'air-gapped' to mean the *application and its data plane* are fully self-contained and require zero internal network dependencies. The only required egress is a single, well-known HTTPS endpoint to the model provider. In a real regulated deployment, that's a single firewall allow-rule an operator can audit and approve — completely different from today's typical setup, which requires access to a service account provisioning system, a Vertex AI control plane, and often a third-party SaaS backend with its own network footprint. We're minimizing the trust boundary to one endpoint, not claiming zero network access. A future iteration could swap in a locally-hosted open model for true zero-egress, and our architecture (a single `analyze_frames` function boundary) is deliberately structured to make that swap straightforward."
+### “Do you persist camera frames?”
 
-**Q: Could you actually run this with zero internet access at all?**
+> “No. The service decodes frames in memory, validates them, sends the minimum required payload for inference, and discards them. It does not use a database or write image content into application logs.”
 
-> "Not in the current version — it depends on the Gemini API for the vision/language model itself. But the architecture isolates that dependency behind one function boundary, so replacing it with a locally hosted open-weight vision-language model would not require rearchitecting the rest of the system: the Flask app, WebSocket layer, rate limiting, and health checks are all model-agnostic."
+### “Why Gemini instead of a fully local model?”
 
----
+> “For the hackathon prototype, Gemini provides a practical multimodal baseline with a simple API. We deliberately isolated inference in one backend boundary so that a local vision-language model can replace it later without changing the UI, observability, security controls, or delivery path.”
 
-## On Technical Depth
+## Free tier and resilience
 
-**Q: What exactly did you build versus reuse from an existing project?**
+### “What prevents the camera from exhausting the free tier?”
 
-> "We started from an earlier working prototype that proved the sign-translation concept, but it depended on a separate, employer-hosted cloud backend for the actual translation call — which contradicted an air-gapped deployment story. We rewrote the application to call Gemini directly, removed that dependency entirely, added rate limiting, payload validation, an optional access-key gate, a health-check endpoint, non-root Docker execution, and fixed a genuine concurrency bug in the original WebSocket handling where one user's translation result could be delivered to a different user's session. All of this is documented commit-by-commit in `CHANGELOG.md` in our repository — we included that specifically so this is auditable, not just asserted."
+> “Two layers. The browser sends frames only after meaningful motion, and the backend uses a shared quota governor with a minimum interval and request-per-minute ceiling. A quota event becomes an observable, recoverable 429—not a hidden retry storm.”
 
-**Q: What happens if two people use this at the same time — does it scale?**
+### “What happens when Gemini is unavailable?”
 
-> "Each Socket.IO connection is handled independently and keyed by its own session ID, so results are correctly isolated per-user — that was actually a bug we fixed from the original code. For horizontal scaling beyond a single process, the current single-worker Gunicorn/eventlet setup would need to move to a shared session store (e.g. Redis) if you wanted true multi-instance scaling, but for anything up to moderate concurrent load on one host, this holds up as-is."
+> “The UI gets a clear retry message, the event is counted in Prometheus, and the operator can see it in Grafana. The typed correction and chat demonstration remain available as the presentation fallback.”
 
-**Q: Why Flask + Socket.IO instead of a more 'modern' async framework?**
+## Security and delivery
 
-> "Two reasons: first, this needed to be something a DevOps team could reason about and deploy quickly, and Flask + Gunicorn + eventlet is an extremely well-understood, boring-in-a-good-way production stack. Second, we prioritized getting the security and operability layers right — rate limiting, health checks, non-root containers — over framework novelty. We'd happily discuss a FastAPI/async rewrite as a next step if given more time."
+### “How do you manage the Gemini key?”
 
----
+> “For Docker, the key is mounted as a runtime secret file. It is not in source code, the image, or GitHub Actions. The repository includes an optional AWS Secrets Manager retrieval script for a least-privilege local secret-preparation workflow.”
 
-## On Security
+### “Why use an application access key?”
 
-**Q: What if someone leaks the Gemini API key?**
+> “It is an optional additional gate for a shared network. It is checked with a constant-time comparison on both REST endpoints and the initial Socket.IO handshake. By default the published ports are localhost-only.”
 
-> "The key is never in source code — it's injected purely via environment variable, documented in `.env.example` with real secrets excluded via `.gitignore`. If a key is compromised, the operational fix is the same as any API key: revoke it in Google AI Studio and rotate it, with zero code changes needed since it's read from the environment at process start."
+### “What happens in CI?”
 
-**Q: What stops someone from spamming your API and running up a huge Gemini bill?**
+> “The pipeline runs Black, Flake8, Bandit, pytest with coverage, Docker build, and a Trivy vulnerability gate. Only after success can GitHub Actions publish to GHCR using the short-lived GITHUB_TOKEN. Gemini credentials are intentionally absent from CI.”
 
-> "Three layers: a hard payload-size cap that rejects oversized frames before decode, a sliding-window rate limiter per client (IP, socket session, or access key) capped at 30 requests/minute by default, and — for shared or public-facing deployments — the optional `APP_ACCESS_KEY` gate that requires a shared secret before any request is even processed."
+## Impact and evaluation
 
-**Q: Do you store any of the video/images?**
+### “How does this align with the hackathon tracks?”
 
-> "No. Frames are decoded into memory, sent to the model, and discarded. There is no database, no disk write, no logging of image content — only metadata like processing time and frame counts."
+> “It accelerates AI development through a repeatable backend and free-tier controls; it automates operations through Compose, health checks, monitoring, alerts, and CI gates; and it addresses a practical accessibility workflow for customer-service organizations.”
 
----
+### “Which DORA metrics do you demonstrate?”
 
-## On Business/Impact
+> “We provide deployment-frequency evidence through successful main-branch image publications and runtime reliability signals through Prometheus. We do not claim lead time, change-failure rate, or MTTR until real deployment and incident events exist to measure them.”
 
-**Q: Who would actually use this?**
+### “How accurate is the sign recognition?”
 
-> "Any organization needing to add AI capability inside a data-sovereignty-constrained environment — banks, insurers, government agencies, and healthcare providers are the clearest examples. The specific feature we demoed (sign language translation) targets accessibility for the deaf and hard-of-hearing community inside those same regulated organizations, e.g. a bank's in-branch customer service kiosk that can't send video to arbitrary cloud services."
+> “This is a high-level prototype. We do not claim certification or production-level Egyptian Sign Language accuracy. Production requires evaluation with the deaf community, consent-led data collection, dialect coverage, and a formal benchmark.”
 
-**Q: Is this idea currently sold commercially anywhere?**
+## Strong closing line
 
-> "No — to be clear, this specific implementation, packaged this way as a minimal-dependency, self-contained deployment pattern, was built for this hackathon. It's derived from an internal proof-of-concept we had previously explored in a different architectural form, but the on-prem, single-dependency packaging, the security hardening, and the DevOps tooling here are new work done for this submission."
-
-**Q: How does this align with DORA metrics / practical DevOps impact?**
-
-> "Directly: this reduces deployment lead time for AI features in constrained environments by removing the dependency-provisioning bottleneck (service accounts, IAM, separate backend deployments) that otherwise sits in the critical path. It also reduces change failure risk, because there's a single, auditable external call to reason about instead of a multi-hop chain of services that can each fail independently."
-
----
-
-## On Scope / What's Missing
-
-**Q: What would you build next if you had more time?**
-
-> "Three things, in priority order: first, a pluggable model backend so a fully local open-weight vision-language model can replace Gemini for true zero-egress deployments. Second, a Redis-backed session/rate-limit store for real horizontal scaling across multiple container replicas. Third, automated CI — a GitHub Actions pipeline that builds the Docker image, runs the health check, and lints on every push, since right now verification was done manually."
-
-**Q: Did you write automated tests?**
-
-> "Not unit tests yet — verification so far was manual: confirming a clean dependency install, confirming the app imports without errors, and confirming the health endpoint returns 200 with the expected payload after a real boot. Given more time, the next step would be a pytest suite covering the rate limiter, payload validation, and the REST endpoints with a mocked Gemini client."
-
----
-
-## Quick Reflexes (one-liners for rapid-fire questions)
-
-- **"Is this open source?"** → "The repository is public on GitHub right now: `github.com/eltaweelactuary/Secure-AirGap-AI`."
-- **"What license?"** → "No license file is currently attached — happy to add MIT or Apache-2.0 if that's expected for the open-source encouragement in the rules."
-- **"How long did this take to build?"** → Be honest about your actual timeline; don't overstate.
-- **"Can I try it myself?"** → "Yes — `git clone`, `cp .env.example .env`, add your own Gemini key, `docker compose up`."
+> “Our innovation is not only the AI interaction. It is making that interaction testable, governed, reproducible, observable, and honest about its operational boundaries.”

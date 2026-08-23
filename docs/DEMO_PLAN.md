@@ -1,107 +1,89 @@
-# Secure-AirGap-AI — Live Demo Plan
+# Secure-AirGap-AI — Final Live Demo Plan
 
-**Target duration: 5 minutes.** Rehearse this at least twice before the actual evaluation — timing slips fast when live software is involved.
+**Live duration:** 5 minutes
+**Fallback asset:** 60–90 second screen recording of a successful end-to-end run
 
----
+This document is a short execution checklist. Use [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) for the complete spoken narrative and recovery plan.
 
-## Pre-Demo Checklist (do this before the call starts)
+## Before the meeting
 
-- [ ] `GEMINI_API_KEY` is set in `.env` with a valid, working key (test it beforehand — don't discover a quota/billing issue live)
-- [ ] Run `docker compose up --build` once beforehand so the image is already built (avoids a slow build live)
-- [ ] Confirm webcam permissions are granted in the browser you'll present from
-- [ ] Confirm good, even lighting on your hands/face for the sign-language demo
-- [ ] Close unrelated browser tabs and silence notifications
-- [ ] Have a backup plan: a short screen recording of a successful run, in case the live camera or network fails during the call
-- [ ] Know your machine's local IP / confirm `localhost:8080` works, not just an internal Docker network address
+- [ ] Docker Desktop is running and has completed onboarding/WSL2 setup.
+- [ ] `.env` exists and `GF_SECURITY_ADMIN_PASSWORD` has a non-default value.
+- [ ] `.secrets/gemini_api_key` exists locally and is never visible on screen.
+- [ ] `docker compose up --build -d` completed successfully.
+- [ ] `Invoke-RestMethod http://localhost:8080/api/v1/health` returns `ready_for_ai: true`.
+- [ ] Browser camera permission is already granted.
+- [ ] Grafana has at least one translation/chat request in its time range.
+- [ ] GitHub Actions page is open on a passing workflow run.
+- [ ] Screen recording is ready but hidden.
 
----
+## Step 1 — Reproducible deployment (30 seconds)
 
-## Step 1 — Show the One-Command Startup (45 seconds)
+Show:
 
-**Say:** "This is the entire deployment. One file for configuration, one command to run it."
+```powershell
+docker compose ps
+```
 
-**Do:**
-1. Show `.env` (with the real key redacted/blurred if screen-sharing, or just describe it) — point out it's just `GEMINI_API_KEY=...`
-2. Run (or show already running): `docker compose up --build`
-3. Point out the container starting, and that it's running as a non-root user (mention it, don't necessarily prove it live unless asked)
+Say:
+> “The application, Prometheus, and Grafana start from one Compose definition. The Gemini key is mounted at runtime as a Docker secret, not copied into the image.”
 
----
+## Step 2 — Readiness and security (30 seconds)
 
-## Step 2 — Prove the Health Check (30 seconds)
+Show:
 
-**Say:** "Before we touch the UI, here's the health endpoint any CI pipeline or orchestrator would probe."
+```powershell
+Invoke-RestMethod http://localhost:8080/api/v1/health
+```
 
-**Do:**
-1. Open `http://localhost:8080/api/v1/health` in a new tab, or run:
-   ```bash
-   curl http://localhost:8080/api/v1/health
-   ```
-2. Point out the JSON response: `"status": "online"`, `"gemini_configured": true`, model names, and `"access_key_required"`.
+Point to `ready_for_ai`, model names, free-tier mode, and access-key requirement.
 
----
+## Step 3 — Sign-to-text (90 seconds)
 
-## Step 3 — Open the App UI (30 seconds)
+1. Open `http://localhost:8080`.
+2. Click **Start translation**.
+3. Use one rehearsed, clear sign such as `شكراً` or `مساعدة`.
+4. Pause for the configured cadence; let the Arabic translation appear.
+5. If recognition is weak, retry once, then type the phrase manually and continue.
 
-**Say:** "Now the actual application — sign language translation and an assistant chat, side by side."
+Say:
+> “The UI motion-gates frames. The backend validates and rate-limits them before a quota-aware Gemini call.”
 
-**Do:**
-1. Navigate to `http://localhost:8080`
-2. Point out the WebSocket status dot turning green ("connected")
-3. Briefly describe the layout: video feed on the right, chat sidebar on the left (RTL layout)
+## Step 4 — Correctable AI chat (60 seconds)
 
----
+1. Edit the Arabic text if needed.
+2. Press **Send**.
+3. Show the concise Egyptian-Arabic reply.
 
-## Step 4 — Live Sign Translation (2 minutes)
+Say:
+> “The user remains in control: translation is editable before it is used as an AI prompt.”
 
-**Say:** "I'll perform a few signs now, and you'll see the translation appear in real time."
+## Step 5 — Operational proof (60 seconds)
 
-**Do:**
-1. Click "▶ تشغيل الترجمة" (Start Translation)
-2. Perform 2–3 simple, clear gestures (practice these in advance — e.g., "thank you," "yes," "help")
-3. Point out the live word appearing with the flash animation and the latency badge (`⚡ Xms`) in the corner
-4. Let the recognized words accumulate into the sentence box
+Open Grafana at `http://localhost:3000` and show:
 
-**If a sign isn't recognized:** don't panic — say "the model didn't catch that one clearly, let me try again" and retry. This is normal and shows honesty, not weakness.
+- App status
+- Request rate
+- p95 AI latency
+- Translation outcomes
+- Error/guard events
 
----
+Say:
+> “These are runtime signals generated by the service, not manually edited demo numbers.”
 
-## Step 5 — Chat Assistant Response (1 minute)
+## Step 6 — Delivery proof (30 seconds)
 
-**Say:** "Once the sentence is built, it gets sent to the assistant, which replies conversationally."
+Show the GitHub Actions workflow graph.
 
-**Do:**
-1. Either wait for auto-send (4 seconds of stillness) or click "📨 إرسال للشات" manually
-2. Show the user message appearing, then the typing indicator, then the word-by-word streamed reply
+Say:
+> “Formatting, SAST, tests, container build, and vulnerability scanning must succeed before GHCR publication. The workflow uses GitHub’s short-lived token; it never receives the Gemini key.”
 
----
+## If something fails
 
-## Step 6 — (Optional, if time remains) Prove Statelessness (30 seconds)
-
-**Say:** "Because there's no external state, I can kill this container and bring it back up with zero data loss or reconfiguration."
-
-**Do:**
-1. `docker compose down`
-2. `docker compose up -d`
-3. Refresh the browser — show it reconnects and works identically
-
-*(Skip this step if you're running short on time — it's a nice-to-have, not essential.)*
-
----
-
-## Fallback Plan — If the Live Demo Fails
-
-Network hiccups and webcam issues happen during live judging. Have ready:
-- A **30–60 second screen recording** of a successful run, narrated the same way, ready to play instantly
-- The **REST API** as a fallback if WebSocket fails:
-  ```bash
-  curl -X POST http://localhost:8080/api/v1/translate \
-    -H "Content-Type: application/json" \
-    -d '{"images_base64": ["<base64 webp image>"]}'
-  ```
-- If Gemini itself is down/quota-exhausted: show the `429 Quota Exceeded` handling path and explain the retry/backoff behavior — turns a failure into a demonstration of resilience
-
----
-
-## Post-Demo Line
-
-**Say:** "That's the full loop — camera to translation to conversational reply, in a container with a single external dependency. Happy to go deeper into any part of the stack in questions."
+| Failure | Immediate action |
+|---|---|
+| Camera fails | Type `أريد مساعدة`, show chat plus dashboard, then play backup recording if needed. |
+| Gemini quota protection appears | State that it is intentional; show `airgap_gemini_throttled_total` and wait for retry. |
+| Internet/CDN issue | Show health, Compose, Grafana, and the backup recording. |
+| Grafana has no data | Refresh after 10 seconds; Prometheus scrapes every 10 seconds. |
+| Docker problem | Use local Python app plus the saved recording; never debug Docker live. |

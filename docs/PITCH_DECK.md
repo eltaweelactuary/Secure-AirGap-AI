@@ -1,135 +1,205 @@
-# Secure-AirGap-AI — Pitch Deck
+# Secure-AirGap-AI — Judges Presentation Deck
 
-**DevOpsDays Cairo 2026 Hackathon**
-Theme: *Automate, Accelerate, and Innovate with DevOps & AI*
-Track: Automate Deployment & Operations / Innovate with AI-powered Solutions for Business
+**DevOpsDays Cairo 2026 Hackathon · Team Takamol**
+**Primary track:** Accelerate Development with AI & DevOps
+**Supporting track:** Automate Deployment & Operations
 
-> Use this file as slide-by-slide content. Each `##` heading is one slide. Copy into Google Slides / PowerPoint / Markdown-to-slides tool of your choice (e.g. Marp, Slidev, reveal.js).
-
----
-
-## Slide 1 — Title
-
-**Secure-AirGap-AI**
-Standalone, On-Premises AI for Regulated & Disconnected Environments
-
-Team: <team name>
-DevOpsDays Cairo 2026 Hackathon
+> One `##` section is one slide. Use this as the source for PowerPoint, Google Slides, Marp, or Canva. Keep the deck to 10 slides and the spoken presentation to 10 minutes before the 5-minute demo.
 
 ---
 
-## Slide 2 — The Problem
+## 1. Secure-AirGap-AI
 
-Deploying modern Generative AI applications inside **regulated, secure, or air-gapped environments** (government, defense, banking, healthcare) is a major SDLC bottleneck:
+### Local-first accessibility AI with controlled Gemini egress
 
-- Data-sovereignty and compliance rules forbid sending user data to arbitrary cloud services
-- Teams end up wiring AI features to a maze of dependencies: service accounts, Vertex AI projects, third-party SaaS backends
-- Every extra dependency is a new firewall rule, a new secret to rotate, a new attack surface, and a new point of failure
-- Result: AI features that should take days to ship take **weeks of infrastructure negotiation** before a single line of AI logic runs
+**Egyptian Sign Language → Arabic text → Customer-service assistance**
 
----
+- Team Takamol
+- DevOpsDays Cairo 2026
+- FastAPI · Docker · GitHub Actions · Prometheus · Grafana · Gemini
 
-## Slide 3 — Our Solution
-
-**Secure-AirGap-AI**: a real-time AI application (Egyptian Sign Language translation + assistant chat) that proves a simple DevOps principle —
-
-> An AI service should have **exactly one external dependency**: the model API itself.
-
-- Single auth mechanism: one `GEMINI_API_KEY` environment variable
-- No service account, no Vertex AI project binding, no OAuth flow
-- No hidden hop through a separate SaaS backend — direct call to Gemini
-- Ships as a single Docker container with one `docker compose up`
+**Opening line:**
+> “We built an accessibility service that is not only AI-enabled—it is deployable, observable, security-aware, and designed to survive the operational constraints of a real DevOps team.”
 
 ---
 
-## Slide 4 — Why This Matters for DevOps
+## 2. The Problem: Accessibility meets operational reality
 
-This isn't just a chatbot demo — it's a **deployment pattern**:
+### Deaf customers still face a communication gap
 
-| Traditional Cloud-AI Pipeline | Secure-AirGap-AI Pattern |
+- Customer-service journeys often depend on a human interpreter or text-only interaction.
+- Sign-language AI prototypes often stop at a model demo: no deployment story, no security controls, no monitoring, no cost protection.
+- In regulated or operationally constrained environments, teams need a small, auditable trust boundary before they can adopt AI.
+
+### Our challenge
+
+Turn a real-time Egyptian Sign Language prototype into an **operable AI service**, not just a browser experiment.
+
+---
+
+## 3. The Solution: A local-first service, not a black box
+
+### The user journey
+
+1. The user signs in front of a browser camera.
+2. Motion-gated frames are validated locally by the service.
+3. Gemini returns a concise Arabic interpretation.
+4. The user can correct the accumulated text.
+5. A conversational assistant replies in Egyptian Arabic.
+
+### What runs locally
+
+- Browser workflow and user session
+- FastAPI + Socket.IO runtime
+- Prometheus metrics and Grafana dashboard
+- Structured logs and Docker runtime
+
+### What leaves the device
+
+Only the **minimum inference payload** goes directly to Gemini over controlled HTTPS egress.
+
+---
+
+## 4. Architecture and trust boundary
+
+```text
+Browser Camera + Arabic UI
+  │ authenticated Socket.IO / HTTPS
+  ▼
+FastAPI + Socket.IO
+  ├─ validation · rate limits · free-tier governor
+  ├─ JSON logs · /health · /metrics
+  └─ Docker secret reader
+  │ controlled direct HTTPS egress
+  ▼
+Google Gemini API
+
+Local observability: Prometheus ◄── /metrics ──► Grafana
+```
+
+### The key principle
+
+> “Local-first does not mean zero Internet. It means the product runtime and data plane are local, with one explicit, auditable external AI trust boundary.”
+
+---
+
+## 5. Free-tier AI engineering—not quota gambling
+
+### Problem
+
+A webcam can create an uncontrolled request loop that exhausts a free API tier during a live demo.
+
+### Our controls
+
+- Browser motion gating; one compressed frame only when movement is meaningful.
+- Shared server-side Gemini request governor.
+- Configurable minimum request interval and requests-per-minute ceiling.
+- Small payload, pixel, frame-count, and text-length limits.
+- Clear `429` recovery experience and Prometheus metric instead of hidden retries.
+
+### Result
+
+A predictable demonstration of **cost-aware, resilient AI operations**.
+
+---
+
+## 6. DevSecOps built into the delivery path
+
+| Area | Evidence in the project |
 |---|---|
-| App → Backend Service → Service Account → Vertex AI | App → Gemini API (1 key) |
-| Multiple firewall rules, multiple secrets | One outbound HTTPS rule, one secret |
-| Hard to audit which service touches user data | Single, auditable code path |
-| Slow to deploy in regulated networks | `docker compose up` and done |
+| Secure runtime | Multi-stage image, non-root user, read-only filesystem, dropped capabilities |
+| Secret handling | Docker secret mount; optional AWS Secrets Manager retrieval script; no key in image or Git |
+| API security | Constant-time access-key verification for REST and Socket.IO handshake |
+| Quality | Black, Flake8, Bandit, 21 pytest tests, 81.61% coverage |
+| Supply chain | Trivy container scan gates GHCR publishing |
+| Delivery | GitHub Actions publishes only after every gate succeeds |
 
-This pattern generalizes to **any** AI feature a DevOps team needs to ship into a locked-down environment.
-
----
-
-## Slide 5 — Architecture
-
-```
-Browser (camera + chat UI)
-   │  WebSocket (Socket.IO) / REST fallback
-   ▼
-Flask + Socket.IO app  ── single container, non-root, health-checked
-   │  HTTPS (Gemini API key auth — the ONLY external call)
-   ▼
-Google Gemini API (gemini-2.0-flash)
-```
-
-- No persistent storage of user video/images — frames processed in memory, discarded immediately
-- Optional shared-secret gate (`APP_ACCESS_KEY`) for multi-tenant/shared-network deployments
-- Per-client rate limiting + payload-size validation before any data reaches the model
+**Say:** “The security controls are executable configuration and code—not presentation promises.”
 
 ---
 
-## Slide 6 — DevOps & Security Engineering Applied
+## 7. Observability: prove the service is operable
 
-- **Non-root Docker container** with a defined `HEALTHCHECK`
-- **`docker-compose.yml`** — one-command reproducible deployment
-- **Structured logging** with configurable levels for observability
-- **Sliding-window rate limiting** per client to protect against abuse and cost overrun
-- **Payload validation** (size cap + decode validation) before any frame reaches the AI model
-- **`.env.example`** + strict `.gitignore` — secrets are never hardcoded, never committed
-- **Health endpoint** (`/api/v1/health`) wired for CI/CD and orchestrator liveness probes
+### Dashboard signals
 
----
+- Request throughput and HTTP status distribution
+- p50 / p95 / p99 request latency
+- Gemini translation and chat latency
+- Active WebSocket sessions
+- Translation result outcomes
+- Errors by type
+- Free-tier quota-protection events
 
-## Slide 7 — Live Demo
+### Alert rules ready for operational use
 
-We will demonstrate:
-1. Booting the entire stack with a single `docker compose up`
-2. The `/api/v1/health` endpoint confirming the service is live and correctly configured
-3. Real-time sign-language translation via webcam, streamed over WebSocket
-4. The chat assistant responding to the translated sentence
-5. (If time allows) Killing the container and restarting it — proving zero external state, fully reproducible
+- Application not being scraped
+- Free-tier protection activated
 
-*(See `DEMO_PLAN.md` for the full script.)*
+**Demo moment:** Open Grafana immediately after two successful requests.
 
 ---
 
-## Slide 8 — What Changed From the Original Prototype
+## 8. DORA: evidence, not invented metrics
 
-We didn't just wrap an existing demo — we re-engineered it for this exact deployment scenario:
+### What we can prove today
 
-- Removed a dependency on a separate, employer-hosted cloud SaaS backend (was not actually air-gapped)
-- Fixed a concurrency bug where translation results could cross-deliver between different users' sessions
-- Added every piece of defensive engineering listed on Slide 6, none of which existed in the original
+- **Deployment frequency evidence:** successful main-branch image publications in GitHub Actions.
+- **Reliability signals:** runtime latency, error, and protection metrics in Prometheus/Grafana.
 
-*(Full audit trail in `CHANGELOG.md` in the repo.)*
+### What we do not fabricate
 
----
+Lead time for change, change failure rate, and MTTR require real deployment and incident data.
 
-## Slide 9 — Why We Should Win
+### Production roadmap
 
-- **Practical impact**: directly solves a real, recurring blocker in regulated-industry AI deployments (finance, government, healthcare) — not a hypothetical
-- **Technical depth**: genuine DevOps engineering (containerization, health checks, rate limiting, secrets hygiene) layered on top of a working AI feature, not just an AI demo with a Dockerfile bolted on
-- **Innovation with constraint**: shows AI + DevOps can coexist with the strictest data-sovereignty requirements, without sacrificing real-time UX
-- **Fully working prototype**: not slides — a live, running, testable system with a public repo, README, and changelog
+Emit deployment and incident events into the observability platform to measure all four DORA metrics from real history.
 
 ---
 
-## Slide 10 — Repository & Links
+## 9. Live demo: five minutes, one outcome
 
-- GitHub: `https://github.com/eltaweelactuary/Secure-AirGap-AI`
-- Quick start: `docker compose up --build`
-- Docs: `README.md`, `CHANGELOG.md`, and this presentation kit under `docs/`
+### We will show
+
+1. `docker compose up --build -d`
+2. `/api/v1/health` confirms readiness
+3. A sign becomes Arabic text in the local UI
+4. The user corrects and sends the text to the assistant
+5. Grafana shows the operational evidence
+6. GitHub Actions shows the delivery gates
+
+### Business value
+
+A reusable blueprint for accessibility AI services that need clear operational, security, and delivery discipline.
 
 ---
 
-## Slide 11 — Thank You / Q&A
+## 10. Why Team Takamol should win
+
+### Innovation
+
+Accessibility AI combined with deployable DevOps engineering.
+
+### Practical impact
+
+A real communication workflow for deaf users in customer-service contexts.
+
+### Technical completeness
+
+Secure FastAPI runtime, free-tier-aware AI, Docker secrets, CI quality gates, and live observability.
+
+### Honest engineering
+
+We identify the Gemini egress boundary and DORA limitations clearly rather than hiding them.
+
+> “We are not asking you to trust a slide. We are showing a running, monitored, tested, and reproducible service.”
+
+---
+
+## 11. Thank you
 
 **Secure-AirGap-AI**
-Questions?
+Team Takamol · DevOpsDays Cairo 2026
+
+GitHub: <https://github.com/eltaweelactuary/Secure-AirGap-AI>
+
+**Questions?**

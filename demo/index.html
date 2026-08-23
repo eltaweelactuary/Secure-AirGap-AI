@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Secure-AirGap-AI — Static Demo Mode</title>
+  <meta
+    name="description"
+    content="Secure-AirGap-AI static, client-only interaction demo for DevOpsDays Cairo 2026. No backend, no Gemini calls, no network requests."
+  />
+  <style>
+    :root {
+      --navy: #0b1426;
+      --navy-2: #101d38;
+      --panel: #17274a;
+      --panel-line: #24365e;
+      --cyan: #26c6da;
+      --blue: #2c7ae6;
+      --green: #3ec98e;
+      --orange: #ffb049;
+      --red: #ef5d6a;
+      --ink: #f3f6fb;
+      --muted: #a9bbdb;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      color: var(--ink);
+      background: radial-gradient(circle at 15% -10%, #1c3f70 0%, var(--navy) 45%) fixed;
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+
+    a {
+      color: var(--cyan);
+    }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    header.top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 28px 0 10px;
+    }
+
+    .brand {
+      font-weight: 800;
+      font-size: clamp(1.1rem, 2.6vw, 1.5rem);
+      letter-spacing: 0.02em;
+    }
+
+    .brand span {
+      color: var(--cyan);
+    }
+
+    .pill {
+      border: 1px solid rgba(38, 198, 218, 0.55);
+      color: var(--cyan);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .banner {
+      margin: 18px 0 8px;
+      padding: 16px 18px;
+      background: linear-gradient(90deg, rgba(255, 176, 73, 0.16), rgba(255, 176, 73, 0.02));
+      border: 1px solid rgba(255, 176, 73, 0.45);
+      border-radius: var(--radius);
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .banner strong {
+      color: var(--orange);
+    }
+
+    .banner p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 20px;
+      margin: 22px 0 34px;
+      align-items: stretch;
+    }
+
+    .card {
+      background: rgba(23, 39, 74, 0.85);
+      border: 1px solid var(--panel-line);
+      border-radius: var(--radius);
+      padding: clamp(20px, 3vw, 30px);
+    }
+
+    .hero h1 {
+      margin: 0 0 14px;
+      font-size: clamp(1.9rem, 4.4vw, 2.9rem);
+      line-height: 1.16;
+    }
+
+    .hero h1 strong {
+      color: var(--cyan);
+    }
+
+    .hero p.lead {
+      color: var(--muted);
+      max-width: 58ch;
+      margin: 0 0 18px;
+    }
+
+    .quicklinks {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .quicklinks a.btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.88rem;
+      padding: 9px 14px;
+      border-radius: 9px;
+    }
+
+    .btn.primary {
+      background: var(--cyan);
+      color: var(--navy);
+    }
+
+    .btn.ghost {
+      color: var(--ink);
+      border: 1px solid var(--panel-line);
+    }
+
+    .facts {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    .fact {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .fact .dot {
+      flex: 0 0 auto;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-top: 6px;
+      background: var(--green);
+    }
+
+    .fact b {
+      color: var(--ink);
+    }
+
+    h2.section {
+      font-size: 1.3rem;
+      margin: 30px 0 14px;
+    }
+
+    .journey {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 30px;
+    }
+
+    .step {
+      background: var(--panel);
+      border: 1px solid var(--panel-line);
+      border-radius: 14px;
+      padding: 16px 14px;
+      text-align: center;
+      position: relative;
+    }
+
+    .step .num {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 8px;
+      font-size: 0.85rem;
+    }
+
+    .step b {
+      display: block;
+      color: var(--cyan);
+      font-size: 0.85rem;
+      margin-bottom: 4px;
+    }
+
+    .step span {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .grid3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 8px;
+    }
+
+    button.sample {
+      appearance: none;
+      cursor: pointer;
+      text-align: right;
+      color: var(--ink);
+      background: linear-gradient(150deg, #1c355e, #142642);
+      border: 1px solid rgba(38, 198, 218, 0.35);
+      border-radius: var(--radius);
+      padding: 18px;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+      font-family: inherit;
+    }
+
+    button.sample:hover,
+    button.sample:focus-visible {
+      transform: translateY(-3px);
+      border-color: var(--cyan);
+      outline: none;
+    }
+
+    button.sample.active {
+      border-color: var(--green);
+      box-shadow: 0 0 0 1px var(--green) inset;
+    }
+
+    button.sample small {
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    button.sample b {
+      display: block;
+      font-size: 1.5rem;
+      color: var(--cyan);
+      margin: 6px 0 4px;
+    }
+
+    button.sample em {
+      color: var(--muted);
+      font-style: normal;
+      font-size: 0.86rem;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 16px;
+      margin: 20px 0 30px;
+    }
+
+    .result-label {
+      display: block;
+      color: var(--cyan);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
+    }
+
+    #translation {
+      font-size: clamp(1.7rem, 4.6vw, 2.7rem);
+      font-weight: 800;
+      min-height: 82px;
+    }
+
+    #status {
+      color: var(--green);
+      min-height: 22px;
+      font-size: 0.92rem;
+    }
+
+    .metrics {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .metric {
+      flex: 1;
+      background: var(--navy-2);
+      border: 1px solid var(--panel-line);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .metric strong {
+      display: block;
+      color: var(--green);
+      font-size: 1.2rem;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    label.field-label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-bottom: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 96px;
+      resize: vertical;
+      border-radius: 10px;
+      border: 1px solid var(--panel-line);
+      background: var(--navy-2);
+      color: var(--ink);
+      padding: 12px;
+      font: inherit;
+    }
+
+    textarea:focus {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    button.action {
+      border: 0;
+      border-radius: 9px;
+      padding: 10px 16px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      background: var(--cyan);
+      color: var(--navy);
+    }
+
+    button.action.secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--panel-line);
+    }
+
+    #reply-box {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--navy-2);
+      border: 1px dashed var(--panel-line);
+      color: var(--muted);
+      min-height: 60px;
+    }
+
+    .cameraNote {
+      margin-top: 16px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    footer {
+      border-top: 1px solid var(--panel-line);
+      padding: 22px 0 40px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    }
+
+    @media (max-width: 860px) {
+      .hero,
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .journey {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .grid3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">SECURE-<span>AIRGAP</span>-AI</div>
+      <div class="pill">DevOpsDays Cairo 2026 · Team Takamol</div>
+    </header>
+
+    <div class="banner" role="note">
+      <div aria-hidden="true">⚠️</div>
+      <div>
+        <strong>Static Demo Mode — client-only simulation.</strong>
+        <p>
+          هذه الصفحة عرض ثابت يعمل بالكامل داخل المتصفح على GitHub Pages. لا يوجد اتصال بأي خادم،
+          ولا يُرسل أي مفتاح Gemini أو صورة أو نص عبر الشبكة. النسخة الحية الحقيقية بالذكاء الاصطناعي
+          تعمل محليًا عبر Docker وموصوفة في
+          <a href="../README.md">README المشروع</a>.
+        </p>
+      </div>
+    </div>
+
+    <section class="hero">
+      <div class="card">
+        <h1>من إشارة إلى <strong>محادثة كاملة</strong><br />بدون أي تعقيد تقني</h1>
+        <p class="lead">
+          عرض تفاعلي يوضح رحلة مستخدم أصم مع خدمة العملاء: من التقاط إشارة، إلى نص عربي قابل
+          للتعديل، إلى رد فوري بلهجة مصرية. صُمم هذا العرض ليكون آمنًا وقابلًا للنشر مجانًا من
+          مستودع GitHub بدون أي بنية تحتية.
+        </p>
+        <div class="quicklinks">
+          <a class="btn primary" href="#samples">جرّب العرض التفاعلي</a>
+          <a class="btn ghost" href="https://github.com/eltaweelactuary/Secure-AirGap-AI" target="_blank" rel="noopener noreferrer">الكود على GitHub</a>
+        </div>
+      </div>
+      <div class="card facts">
+        <div class="fact"><span class="dot"></span><span><b>بلا خادم:</b> HTML/CSS/JS فقط، بلا Docker أو FastAPI أو Socket.IO.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>بلا أسرار:</b> لا يحتوي أي ملف هنا على مفتاح Gemini أو رمز وصول.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>بلا اتصال شبكي:</b> افتح Network tab في المتصفح وستجدها فارغة أثناء الاستخدام.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>نسخة حية منفصلة:</b> يشغّلها المقيّم محليًا عبر Docker Compose مع مفتاح Gemini حقيقي.</span></div>
+      </div>
+    </section>
+
+    <h2 class="section">رحلة المستخدم</h2>
+    <div class="journey">
+      <div class="step"><div class="num">1</div><b>SIGN</b><span>المستخدم يشير أمام الكاميرا</span></div>
+      <div class="step"><div class="num">2</div><b>PROTECT</b><span>فلترة الحركة والمدخلات</span></div>
+      <div class="step"><div class="num">3</div><b>TRANSLATE</b><span>تحويل الإشارة إلى نص عربي</span></div>
+      <div class="step"><div class="num">4</div><b>CORRECT</b><span>المستخدم يعدّل النص عند الحاجة</span></div>
+      <div class="step"><div class="num">5</div><b>ASSIST</b><span>رد خدمة عملاء بلهجة مصرية</span></div>
+    </div>
+
+    <h2 class="section" id="samples">جرّب عينات جاهزة</h2>
+    <div class="grid3" role="group" aria-label="Sample sign phrases">
+      <button class="sample" type="button" data-word="مساعدة" data-reply="أهلًا بك، كيف يمكن لفريق الخدمة مساعدتك اليوم؟" data-latency="180">
+        <small>SAMPLE 01</small><b>مساعدة</b><em>طلب دعم من خدمة العملاء</em>
+      </button>
+      <button class="sample" type="button" data-word="سلام" data-reply="وعليكم السلام، أهلًا بك! تحت أمرك في أي استفسار." data-latency="150">
+        <small>SAMPLE 02</small><b>سلام</b><em>بدء محادثة خدمة العملاء</em>
+      </button>
+      <button class="sample" type="button" data-word="شكرًا" data-reply="العفو، يسعدنا خدمتك دائمًا. نهارك سعيد." data-latency="140">
+        <small>SAMPLE 03</small><b>شكرًا</b><em>إنهاء المحادثة بلطف</em>
+      </button>
+    </div>
+
+    <div class="workspace">
+      <div class="card">
+        <span class="result-label">LOCAL DEMO RESULT (SIMULATED)</span>
+        <div id="translation" aria-live="polite">اختر عينة أعلاه لبدء العرض</div>
+        <div id="status" role="status">جاهز — لا توجد أي طلبات شبكة في هذه الصفحة.</div>
+        <div class="metrics">
+          <div class="metric"><strong id="counter">0</strong><span>عينات مُجرّبة</span></div>
+          <div class="metric"><strong id="latency">—</strong><span>زمن العرض المحلي (تقديري)</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="result-label">EDITABLE TRANSCRIPT</span>
+        <label class="field-label" for="transcript">يمكنك تعديل النص قبل إرسال الرسالة، تمامًا كما في النسخة الحية.</label>
+        <textarea id="transcript" placeholder="سيظهر هنا النص المختار من العينات..."></textarea>
+        <div class="actions">
+          <button class="action" id="send-btn" type="button">إرسال إلى المساعد (محاكاة)</button>
+          <button class="action secondary" id="clear-btn" type="button">تفريغ النص</button>
+        </div>
+        <div id="reply-box">سيظهر رد المساعد الافتراضي هنا بعد الإرسال.</div>
+        <p class="cameraNote">
+          لا تُستخدم الكاميرا في هذا العرض الثابت. النسخة الحية فقط تطلب صلاحية الكاميرا لإرسال إطار
+          واحد مضغوط إلى Gemini عبر خادم محلي.
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      <span>© DevOpsDays Cairo 2026 · Team Takamol · Secure-AirGap-AI</span>
+      <span>Static demo — see <a href="../README.md">README</a> for the live Docker/Gemini deployment.</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var counter = 0;
+      var translationEl = document.getElementById("translation");
+      var statusEl = document.getElementById("status");
+      var counterEl = document.getElementById("counter");
+      var latencyEl = document.getElementById("latency");
+      var transcriptEl = document.getElementById("transcript");
+      var replyBox = document.getElementById("reply-box");
+      var samples = document.querySelectorAll("button.sample");
+      var sendBtn = document.getElementById("send-btn");
+      var clearBtn = document.getElementById("clear-btn");
+      var pendingReply = "";
+
+      function setActive(button) {
+        for (var i = 0; i < samples.length; i += 1) {
+          samples[i].classList.remove("active");
+        }
+        button.classList.add("active");
+      }
+
+      function runSample(button) {
+        var word = button.getAttribute("data-word");
+        var reply = button.getAttribute("data-reply");
+        var latency = button.getAttribute("data-latency") || "160";
+
+        setActive(button);
+        statusEl.textContent = "جارٍ العرض المحلي...";
+        translationEl.textContent = "…";
+
+        window.setTimeout(function () {
+          translationEl.textContent = word;
+          statusEl.textContent = "تم العرض محليًا بدون أي طلب شبكة.";
+          counter += 1;
+          counterEl.textContent = String(counter);
+          latencyEl.textContent = latency + " ms*";
+
+          var existing = transcriptEl.value.trim();
+          transcriptEl.value = existing.length > 0 ? existing + " " + word : word;
+          pendingReply = reply;
+          replyBox.textContent = "اضغط \u201cإرسال إلى المساعد\u201d لعرض رد المساعد الافتراضي.";
+        }, 260);
+      }
+
+      for (var i = 0; i < samples.length; i += 1) {
+        samples[i].addEventListener("click", function (event) {
+          runSample(event.currentTarget);
+        });
+      }
+
+      sendBtn.addEventListener("click", function () {
+        var text = transcriptEl.value.trim();
+        if (text.length === 0) {
+          replyBox.textContent = "أضف نصًا أو اختر عينة أولًا.";
+          return;
+        }
+        replyBox.textContent = pendingReply || "شكرًا لرسالتك، هذا رد افتراضي من العرض الثابت.";
+      });
+
+      clearBtn.addEventListener("click", function () {
+        transcriptEl.value = "";
+        translationEl.textContent = "اختر عينة أعلاه لبدء العرض";
+        statusEl.textContent = "جاهز — لا توجد أي طلبات شبكة في هذه الصفحة.";
+        replyBox.textContent = "سيظهر رد المساعد الافتراضي هنا بعد الإرسال.";
+        latencyEl.textContent = "—";
+        for (var i = 0; i < samples.length; i += 1) {
+          samples[i].classList.remove("active");
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

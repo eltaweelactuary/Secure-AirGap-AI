@@ -1,93 +1,53 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# Secure-AirGap-AI — DevSecOps CI/CD Pipeline
-# Team: Takamol | DevOpsDays Cairo 2026 Hackathon
-#
-# Pipeline stages:
-#   1. lint          → Flake8 (style) + Black (formatting)
-#   2. sast          → Bandit (Python SAST security scan)
-#   3. test          → pytest with coverage report
-#   4. build         → Docker multi-stage build
-#   5. scan          → Trivy container vulnerability scan (CRITICAL/HIGH)
-#   6. push          → Push to GHCR (on main branch only)
-#   7. summary       → DORA-style deployment summary
-#
-# Triggers: push/PR to main or develop
-# ─────────────────────────────────────────────────────────────────────────────
-
-name: DevSecOps CI/CD Pipeline
+name: DevSecOps CI/CD
 
 on:
   push:
     branches: [main, develop]
+    paths-ignore:
+      - "demo/**"
+      - ".github/workflows/pages.yml"
   pull_request:
     branches: [main]
 
-env:
-  IMAGE_NAME: secure-airgap-ai
-  REGISTRY: ghcr.io
-  PYTHON_VERSION: "3.11"
+permissions:
+  contents: read
 
-# Cancel in-progress runs for the same branch (saves runner minutes)
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHON_VERSION: "3.11"
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/secure-airgap-ai
+
 jobs:
-  # ── Stage 1: Lint & Format ──────────────────────────────────────────────────
   lint:
-    name: "🔍 Lint & Format Check"
+    name: Lint and formatting
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
+      - run: black --check --diff app.py tests
+      - run: flake8 app.py tests --max-line-length=100 --extend-ignore=E203,W503 --statistics
 
-      - name: Install linting tools
-        run: pip install flake8==7.1.0 black==24.4.2
-
-      - name: Run Black (formatting check)
-        run: black --check --diff app.py tests/
-
-      - name: Run Flake8 (style & syntax)
-        run: |
-          flake8 app.py tests/ \
-            --max-line-length=100 \
-            --extend-ignore=E203,W503 \
-            --statistics
-
-  # ── Stage 2: SAST Security Scan ────────────────────────────────────────────
   sast:
-    name: "🛡️ SAST — Bandit Security Scan"
+    name: Bandit SAST
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-
-      - name: Install Bandit
-        run: pip install bandit==1.7.9
-
-      - name: Run Bandit SAST scan
-        run: |
-          bandit -r app.py \
-            -f json \
-            -o bandit-report.json \
-            -ll \
-            --exit-zero
-          # Also output human-readable for the CI log
-          bandit -r app.py -ll --exit-zero
-
-      - name: Upload Bandit SAST report
+      - run: pip install bandit==1.7.9
+      - name: Run Bandit and produce report
+        run: bandit -r app.py -ll -f json -o bandit-report.json
+      - name: Upload Bandit report
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -95,37 +55,24 @@ jobs:
           path: bandit-report.json
           retention-days: 30
 
-  # ── Stage 3: Automated Tests ────────────────────────────────────────────────
   test:
-    name: "✅ Automated Tests (pytest)"
+    name: Automated tests and coverage
     runs-on: ubuntu-latest
     needs: lint
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Run pytest with coverage
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
+      - name: Run test suite without a Gemini secret
         env:
-          GEMINI_API_KEY: ""          # intentionally empty — tests mock the AI layer
+          GEMINI_API_KEY: ""
           APP_ACCESS_KEY: ""
-        run: |
-          pytest tests/ \
-            -v \
-            --tb=short \
-            --cov=app \
-            --cov-report=term-missing \
-            --cov-report=xml:coverage.xml \
-            --cov-fail-under=60
-
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: pytest -v --tb=short --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=60
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         if: always()
@@ -134,160 +81,109 @@ jobs:
           path: coverage.xml
           retention-days: 30
 
-      - name: Coverage summary in job output
-        if: always()
-        run: |
-          echo "## Test Coverage Summary" >> $GITHUB_STEP_SUMMARY
-          python -c "
-          import xml.etree.ElementTree as ET
-          tree = ET.parse('coverage.xml')
-          root = tree.getroot()
-          pct = float(root.attrib.get('line-rate', 0)) * 100
-          print(f'Line coverage: {pct:.1f}%')
-          " >> $GITHUB_STEP_SUMMARY || echo "Coverage XML not found" >> $GITHUB_STEP_SUMMARY
-
-  # ── Stage 4: Docker Build ───────────────────────────────────────────────────
   build:
-    name: "🐳 Docker Build (multi-stage)"
+    name: Build container image
     runs-on: ubuntu-latest
-    needs: [lint, test]
-    outputs:
-      image_tag: ${{ steps.meta.outputs.tags }}
-      image_digest: ${{ steps.build.outputs.digest }}
+    needs: [lint, sast, test]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Extract image metadata
-        id: meta
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=sha,prefix=sha-,format=short
             type=ref,event=branch
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-
-      - name: Build Docker image
-        id: build
+      - name: Build immutable runtime image
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: Dockerfile
           target: runtime
-          push: false                   # build only — push happens in next job
+          push: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          outputs: type=docker,dest=/tmp/image.tar
-
-      - name: Upload image tarball for Trivy
-        uses: actions/upload-artifact@v4
+          outputs: type=docker,dest=/tmp/secure-airgap-ai.tar
+      - uses: actions/upload-artifact@v4
         with:
-          name: docker-image
-          path: /tmp/image.tar
+          name: secure-airgap-image
+          path: /tmp/secure-airgap-ai.tar
           retention-days: 1
 
-  # ── Stage 5: Container Vulnerability Scan (Trivy) ──────────────────────────
   scan:
-    name: "🔒 Trivy Container Scan"
+    name: Trivy image vulnerability gate
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Download image tarball
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: docker-image
+          name: secure-airgap-image
           path: /tmp
-
-      - name: Load image into Docker daemon
-        run: docker load -i /tmp/image.tar
-
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+      - name: Fail on fixable CRITICAL or HIGH vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
         with:
-          input: /tmp/image.tar
-          format: "table"
-          exit-code: "0"               # don't fail the pipeline — report only
+          input: /tmp/secure-airgap-ai.tar
+          format: table
+          exit-code: "1"
           ignore-unfixed: true
-          severity: "CRITICAL,HIGH"
+          severity: CRITICAL,HIGH
           output: trivy-report.txt
-
-      - name: Run Trivy SARIF scan (for GitHub Security tab)
-        uses: aquasecurity/trivy-action@master
+      - name: Generate SARIF for GitHub Security
+        uses: aquasecurity/trivy-action@0.28.0
+        if: always()
         with:
-          input: /tmp/image.tar
-          format: "sarif"
+          input: /tmp/secure-airgap-ai.tar
+          format: sarif
           output: trivy-results.sarif
-          severity: "CRITICAL,HIGH"
-
-      - name: Upload Trivy SARIF to GitHub Security tab
+          severity: CRITICAL,HIGH
+      - name: Upload SARIF
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: trivy-results.sarif
-
-      - name: Upload Trivy table report
+      - name: Upload Trivy report
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: trivy-vulnerability-report
+          name: trivy-report
           path: trivy-report.txt
           retention-days: 30
 
-      - name: Add Trivy summary to job output
-        if: always()
-        run: |
-          echo "## Trivy Container Scan Results" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          cat trivy-report.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-
-  # ── Stage 6: Push to GHCR (main branch only) ───────────────────────────────
-  push:
-    name: "📦 Push Image to GHCR"
+  publish:
+    name: Publish trusted image to GHCR
     runs-on: ubuntu-latest
     needs: [build, scan]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract image metadata
-        id: meta
+      - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=sha,prefix=sha-,format=short
-            type=ref,event=branch
             type=raw,value=latest
-
-      - name: Build & push image to GHCR
+      - name: Rebuild and publish only after all quality gates pass
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: Dockerfile
           target: runtime
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -295,30 +191,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # ── Stage 7: DORA Deployment Summary ──────────────────────────────────────
-  summary:
-    name: "📊 DORA Deployment Summary"
+  deployment-summary:
+    name: Deployment evidence summary
     runs-on: ubuntu-latest
-    needs: [push]
-    if: always() && github.ref == 'refs/heads/main'
+    needs: publish
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
-      - name: Write DORA metrics summary
+      - name: Write deployment-frequency evidence
         run: |
-          echo "# 📊 DORA Metrics — Deployment Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
-          echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Deployment Frequency** | Every push to \`main\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Pipeline Run** | \`${{ github.run_number }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Commit SHA** | \`${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Triggered by** | \`${{ github.actor }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Branch** | \`${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Timestamp** | \`$(date -u +%Y-%m-%dT%H:%M:%SZ)\` |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Pipeline Stages" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Lint (Flake8 + Black)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ SAST (Bandit)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Tests (pytest + coverage)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Docker Build (multi-stage)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Container Scan (Trivy)" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Push to GHCR" >> $GITHUB_STEP_SUMMARY
+          echo "# Deployment evidence" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Pipeline run: \`${{ github.run_number }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image publication: ${{ needs.publish.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deployment frequency is evidenced by successful main-branch image publications." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Lead time, change-failure rate, and MTTR require real deployment/incident data and are not fabricated by this demo." >> "$GITHUB_STEP_SUMMARY"

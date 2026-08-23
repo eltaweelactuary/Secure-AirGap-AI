@@ -20,35 +20,45 @@ env:
   PYTHON_VERSION: "3.11"
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository_owner }}/secure-airgap-ai
+  # Single deterministic local tag for the tarball this pipeline builds once.
+  # scan/sbom/publish all `docker load` this exact tarball under this exact
+  # name, so every downstream step operates on the same bits — see `publish`.
+  LOCAL_IMAGE: secure-airgap-ai:ci-${{ github.sha }}
 
 jobs:
   lint:
     name: Lint and formatting
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
-      - run: black --check --diff app.py tests
-      - run: flake8 app.py tests --max-line-length=100 --extend-ignore=E203,W503 --statistics
+      - run: black --check --diff app.py ingest_gate tests
+      - run: flake8 app.py ingest_gate tests --max-line-length=100 --extend-ignore=E203,W503 --statistics
 
   sast:
     name: Bandit SAST
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install bandit==1.7.9
+      # Scans app.py, ingest_gate/, tests/, and scripts/ (previously app.py
+      # only -- the rest were a real coverage gap, not a deliberate
+      # exclusion). scripts/ is not lint/format-checked below: build_pitch_deck.py
+      # has ~50 long string literals (slide copy) that fail flake8's
+      # line-length check but are not a security concern; fixing that is a
+      # separate cosmetic cleanup.
       - name: Run Bandit and produce report
-        run: bandit -r app.py -ll -f json -o bandit-report.json
+        run: bandit -r app.py ingest_gate tests scripts -ll -f json -o bandit-report.json
       - name: Upload Bandit report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: bandit-sast-report
@@ -60,8 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -71,47 +81,114 @@ jobs:
         env:
           APP_ACCESS_KEY: ""
           PYTHONDONTWRITEBYTECODE: "1"
-        run: pytest -v --tb=short --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=60
+        run: pytest -v --tb=short --cov=app --cov=ingest_gate --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=60
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: coverage-report
           path: coverage.xml
           retention-days: 30
 
+  validate-delivery-artifacts:
+    name: Validate Kubernetes, Zarf, and monitoring config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # kubectl here is only ever used to render the kustomization (pure
+      # local templating) -- never `apply`, and no cluster/kubeconfig is
+      # configured in this job. Schema validation is kubeconform's job
+      # below, which works genuinely offline; `kubectl apply --dry-run`
+      # would silently validate against whatever cluster happens to be
+      # reachable instead of failing without one, which is not what a CI
+      # gate should do.
+      - name: Install kubectl
+        run: |
+          curl -sSLo kubectl https://dl.k8s.io/release/v1.34.1/bin/linux/amd64/kubectl
+          chmod +x kubectl
+          sudo mv kubectl /usr/local/bin/kubectl
+      - name: Install kubeconform (offline schema validator)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          sudo mv kubeconform /usr/local/bin/kubeconform
+      - name: Render and schema-validate the Kubernetes manifests
+        run: kubectl kustomize k8s/ | kubeconform -strict -summary -kubernetes-version 1.34.0
+      - name: Install Zarf
+        run: |
+          curl -sSLo zarf https://github.com/zarf-dev/zarf/releases/download/v0.84.0/zarf_v0.84.0_Linux_amd64
+          chmod +x zarf
+          sudo mv zarf /usr/local/bin/zarf
+      - name: Lint the Zarf package definition
+        run: zarf dev lint .
+      - name: Install promtool
+        run: |
+          curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.14.0/prometheus-3.14.0.linux-amd64.tar.gz | tar xz
+          sudo mv prometheus-3.14.0.linux-amd64/promtool /usr/local/bin/promtool
+      - name: Validate Prometheus alert rules
+        run: promtool check rules monitoring/alerts.yml
+      - name: Validate Prometheus scrape config
+        # prometheus.yml's rule_files entry is an absolute in-container path
+        # (/etc/prometheus/alerts.yml, bind-mounted there by docker-compose.yml)
+        # that doesn't exist on this runner -- rewritten to a relative path
+        # in a throwaway copy purely so promtool can resolve it locally. The
+        # repo file itself is untouched.
+        run: |
+          cp monitoring/prometheus.yml /tmp/prometheus.yml
+          cp monitoring/alerts.yml /tmp/alerts.yml
+          sed -i 's|/etc/prometheus/alerts.yml|alerts.yml|' /tmp/prometheus.yml
+          promtool check config /tmp/prometheus.yml
+
   build:
     name: Build container image
     runs-on: ubuntu-latest
     needs: [lint, sast, test]
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=sha,prefix=sha-,format=short
-            type=ref,event=branch
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-      - name: Build immutable runtime image
-        uses: docker/build-push-action@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Record the build timestamp (used by app.py's freshness gauge)
+        id: build_date
+        run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Build immutable runtime image (built once; never rebuilt downstream)
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
         with:
           context: .
           file: Dockerfile
           target: runtime
           push: false
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ env.LOCAL_IMAGE }}
+          build-args: |
+            BUILD_DATE=${{ steps.build_date.outputs.value }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           outputs: type=docker,dest=/tmp/secure-airgap-ai.tar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: secure-airgap-image
           path: /tmp/secure-airgap-ai.tar
           retention-days: 1
+
+  sbom:
+    name: Generate SBOM (syft)
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: secure-airgap-image
+          path: /tmp
+      - name: Load the exact built tarball
+        run: docker load --input /tmp/secure-airgap-ai.tar
+      - name: Generate an SPDX SBOM from the loaded image
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: ${{ env.LOCAL_IMAGE }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-spdx
+          path: sbom.spdx.json
+          retention-days: 90
 
   scan:
     name: Trivy image vulnerability gate
@@ -121,7 +198,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: secure-airgap-image
           path: /tmp
@@ -147,12 +224,12 @@ jobs:
           output: trivy-results.sarif
           severity: CRITICAL,HIGH
       - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@42947a340483f03ba47bb1a039b2c519aab3df85 # v3
         if: always()
         with:
           sarif_file: trivy-results.sarif
       - name: Upload Trivy report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: trivy-report
@@ -160,51 +237,131 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Publish trusted image to GHCR
+    name: Publish the scanned image to GHCR
     runs-on: ubuntu-latest
-    needs: [build, scan]
+    needs: [build, scan, sbom]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+      digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          name: secure-airgap-image
+          path: /tmp
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=sha,prefix=sha-,format=short
             type=raw,value=latest
-      - name: Rebuild and publish only after all quality gates pass
-        uses: docker/build-push-action@v5
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
-          context: .
-          file: Dockerfile
-          target: runtime
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Loads and pushes the exact tarball that `scan` and `sbom` already
+      # inspected, instead of rebuilding from source a second time. A rebuild
+      # here is not guaranteed to reproduce the same bits (mutable base image,
+      # `apt-get upgrade`), which would mean the image judges/operators pull
+      # was never actually the one Trivy and syft looked at.
+      - name: Push the scanned tarball under every computed tag
+        id: push
+        run: |
+          set -euo pipefail
+          docker load --input /tmp/secure-airgap-ai.tar
+          first_tag=""
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            docker tag "${{ env.LOCAL_IMAGE }}" "$tag"
+            docker push "$tag"
+            [ -z "$first_tag" ] && first_tag="$tag"
+          done <<< "${{ steps.meta.outputs.tags }}"
+          digest="$(docker buildx imagetools inspect "$first_tag" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  provenance:
+    name: SLSA provenance (build L3)
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      id-token: write
+      packages: write
+    # Runs in an isolated reusable workflow so the provenance it signs cannot
+    # be forged by a compromised step earlier in this file — that isolation
+    # is the entire point of using the official generator instead of a
+    # same-job attestation. See docs/AIRGAP_FRAMEWORK.md, "Provenance".
+    #
+    # Deliberately pinned by tag, NOT by commit SHA, unlike every other
+    # action in this file: slsa-verifier checks that this workflow ran from
+    # a signed release tag of the generator, and verification fails against
+    # an arbitrary SHA. This is the SLSA project's own documented exception
+    # to SHA-pinning, not an oversight -- see their README, "Referencing
+    # slsa-github-generator". Must stay in the exact @vX.Y.Z form (a
+    # shortened @vX or @vX.Y tag also fails the build).
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.0.0
+    with:
+      image: ${{ needs.publish.outputs.image }}
+      digest: ${{ needs.publish.outputs.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  sign-and-attest:
+    name: Sign image and attach SBOM attestation
+    runs-on: ubuntu-latest
+    needs: [publish, sbom, provenance]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sbom-spdx
+          path: /tmp
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Keyless signing via Fulcio (short-lived cert from the GitHub OIDC
+      # token) + Rekor transparency log — no private key to generate, store,
+      # rotate, or leak. Same "nothing to leak" posture as the rest of this
+      # project, applied to the image itself.
+      - name: Sign the published digest
+        run: cosign sign --yes "${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}"
+      - name: Attach the SBOM as a signed attestation
+        run: |
+          cosign attest --yes \
+            --predicate /tmp/sbom.spdx.json \
+            --type spdx \
+            "${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}"
 
   deployment-summary:
     name: Deployment evidence summary
     runs-on: ubuntu-latest
-    needs: publish
+    needs: [publish, provenance, sign-and-attest]
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
-      - name: Write deployment-frequency evidence
+      - name: Write deployment and supply-chain evidence
         run: |
           echo "# Deployment evidence" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Pipeline run: \`${{ github.run_number }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image: \`${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Image publication: ${{ needs.publish.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SLSA build L3 provenance: ${{ needs.provenance.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Cosign signature + SBOM attestation: ${{ needs['sign-and-attest'].result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Verify with: \`cosign verify --certificate-identity-regexp '.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Deployment frequency is evidenced by successful main-branch image publications." >> "$GITHUB_STEP_SUMMARY"
           echo "- Lead time, change-failure rate, and MTTR require real deployment/incident data and are not fabricated by this demo." >> "$GITHUB_STEP_SUMMARY"

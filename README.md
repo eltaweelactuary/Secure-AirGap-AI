@@ -11,7 +11,7 @@ This is deliberately more than an AI demo: the gesture-recognition engine, the D
 
 Earlier iterations of this project called an external LLM (Gemini) for gesture interpretation, which meant outbound Internet access was required at inference time. **That dependency has been removed.** The current architecture is:
 
-> **Hand-gesture recognition runs fully on-device in the browser** using MediaPipe Hands (loaded once from a CDN, then cached and usable offline) to extract 21 hand landmarks, converted into a small numeric tensor and matched against a local, auditable tensor dictionary. No camera frame, video, or landmark data is ever sent to this backend or to any external AI service. The FastAPI backend only serves the page, enforces authentication/rate limits, exposes Prometheus metrics, and returns a **fixed, local, rule-based Egyptian-Arabic reply** for the recognized word — no network call, no model, no bill.
+> **Hand-gesture recognition runs fully on-device in the browser** using MediaPipe Hands (the JS runtime, WASM binary, and hand-landmarker model are vendored under `static/mediapipe/` and served by this app itself — nothing is fetched from a CDN or any third party at runtime) to extract 21 hand landmarks, converted into a small numeric tensor and matched against a local, auditable tensor dictionary. No camera frame, video, or landmark data is ever sent to this backend or to any external AI service. The FastAPI backend only serves the page and the vendored engine assets, enforces authentication/rate limits, exposes Prometheus metrics, and returns a **fixed, local, rule-based Egyptian-Arabic reply** for the recognized word — no network call, no model, no bill.
 
 ## Why it matters
 
@@ -95,6 +95,7 @@ Add the matching Egyptian-Arabic reply to `REPLY_DICTIONARY` in `app.py`.
 | Layer | Implemented control |
 |---|---|
 | AI-provider secrets | **None exist.** There is no Gemini/OpenAI/any external AI key anywhere in this repository, image, or CI pipeline. |
+| Third-party runtime assets | MediaPipe's JS bundle, WASM binary, and hand-landmarker model are vendored under `static/mediapipe/`, baked into the image, and served by this app. Zero CDN or third-party calls at runtime — verifiable by watching the browser Network tab during a session. |
 | Optional access gate | A constant-time `APP_ACCESS_KEY` check protects the `/chat` route. |
 | API inputs | Bounded chat text length and strict Pydantic validation. |
 | Abuse prevention | Per-client sliding-window rate limiting on `/chat`. |
@@ -163,6 +164,29 @@ No environment variable for an AI-provider key is read anywhere in `app.py`; the
 
 ---
 
+## Deploying into Kubernetes (air-gap delivery path)
+
+Docker Compose above is the simplest way to run this locally with the bundled
+Prometheus/Grafana. For delivery into a Kubernetes cluster — including a
+disconnected/classified one — see [`k8s/`](k8s/): namespace, config,
+Deployment/Service, and a default-deny `NetworkPolicy` that structurally
+enforces the "zero network egress" claim rather than just asserting it (see
+[`k8s/README.md`](k8s/README.md) for why that's now possible).
+
+```bash
+kubectl apply -k k8s/
+```
+
+The same manifests are packaged as a portable, signed [Zarf](https://zarf.dev)
+bundle for moving across an air gap — see [`zarf.yaml`](zarf.yaml):
+
+```bash
+zarf package create . --confirm
+zarf package deploy zarf-package-secure-airgap-ai-*.tar.zst --confirm
+```
+
+---
+
 ## Quality gates and GitHub Actions
 
 The workflow in [`.github/workflows/main.yml`](.github/workflows/main.yml) runs on pull requests and pushes:
@@ -170,17 +194,51 @@ The workflow in [`.github/workflows/main.yml`](.github/workflows/main.yml) runs 
 ```text
 Black + Flake8
       ↓
-Bandit SAST
+Bandit SAST (app.py, tests/, scripts/)
       ↓
 pytest + coverage
       ↓
-Multi-stage Docker build
+Multi-stage Docker build (built once — every later stage inspects this exact tarball)
       ↓
-Trivy vulnerability gate (CRITICAL/HIGH, fixable)
+      ├── SBOM generation (syft, SPDX)
+      └── Trivy vulnerability gate (CRITICAL/HIGH, fixable)
       ↓
-Publish to GHCR only from successful main-branch pushes
+Publish the scanned tarball to GHCR (load + push, never rebuilt) — main-branch pushes only
       ↓
-Deployment-frequency evidence summary
+SLSA build-L3 provenance (slsa-framework/slsa-github-generator, isolated reusable workflow)
+      ↓
+Cosign keyless signature + SBOM attestation on the published digest (Fulcio + Rekor, no key management)
+      ↓
+Deployment and supply-chain evidence summary
+```
+
+Every artifact judges or operators can pull is independently verifiable — no step asks you to trust that a later rebuild matches what was scanned:
+
+```powershell
+cosign verify --certificate-identity-regexp '.*' `
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com `
+  ghcr.io/eltaweelactuary/secure-airgap-ai@<digest-from-the-run-summary>
+```
+
+See [`docs/AIRGAP_FRAMEWORK.md`](docs/AIRGAP_FRAMEWORK.md) for how this maps to SLSA levels and NIST SSDF practices.
+
+### Verifying an artifact on the high side
+
+CI signs and attests on the low side, where there's a live network. The
+counterpart on the high side — the thing that actually decides whether a
+transported artifact gets admitted — is [`ingest_gate/`](ingest_gate/): a
+standalone CLI that independently re-verifies the signature, SBOM
+attestation, and provenance attestation, then rescans against a *transported*
+vulnerability database and rejects if that database is too stale to trust.
+See [`ingest_gate/README.md`](ingest_gate/README.md) for the keyless-vs-key-based
+verification tradeoff this involves, and for how it was live-tested against
+real cosign and trivy binaries (not just mocked).
+
+```bash
+python -m ingest_gate ghcr.io/eltaweelactuary/secure-airgap-ai@<digest> \
+  --identity-regexp 'https://github.com/eltaweelactuary/Secure-AirGap-AI/.github/workflows/main.yml@refs/heads/main' \
+  --oidc-issuer https://token.actions.githubusercontent.com \
+  --trivy-cache-dir /transported/trivy-cache
 ```
 
 A second, independent workflow ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) deploys the static demo in `demo/` to GitHub Pages, gated by [`tests/test_static_demo.py`](tests/test_static_demo.py), which fails the deployment if the static page ever gains a backend, socket, or API-key dependency.
@@ -189,8 +247,8 @@ A second, independent workflow ([`.github/workflows/pages.yml`](.github/workflow
 
 ```powershell
 pip install -r requirements-dev.txt
-python -m black --check --diff app.py tests
-python -m flake8 app.py tests --max-line-length=100 --extend-ignore=E203,W503 --statistics
+python -m black --check --diff app.py ingest_gate tests
+python -m flake8 app.py ingest_gate tests --max-line-length=100 --extend-ignore=E203,W503 --statistics
 python -m pytest -v --cov=app --cov-report=term-missing --cov-fail-under=60
 ```
 
@@ -206,8 +264,10 @@ python -m pytest -v --cov=app --cov-report=term-missing --cov-fail-under=60
 | `airgap_request_latency_seconds` | End-to-end p50/p95/p99 request latency |
 | `airgap_errors_total` | Authentication and rate-limit error trends |
 | `airgap_chat_messages_total` | Local reply-dictionary match rate |
+| `airgap_build_timestamp_seconds` | When this running image was built. This process has no network egress, so it cannot know whether a newer image exists elsewhere — it only reports what it knows about itself. `time() - airgap_build_timestamp_seconds` is "how long since this was last rebuilt." |
+| `airgap_vendored_engine_assets_missing` | Count of expected vendored MediaPipe assets not found at startup (0 = healthy). Catches a broken/partial deploy that would otherwise only surface as "recognition doesn't work" with no operational signal. |
 
-`monitoring/alerts.yml` includes an app-down alert and an elevated-error-rate alert, ready for an Alertmanager integration in the production roadmap.
+`monitoring/alerts.yml` includes an app-down alert, an elevated-error-rate alert, an image-staleness alert (`airgap_build_timestamp_seconds` older than 30 days), and a vendored-assets-missing alert — ready for an Alertmanager integration in the production roadmap.
 
 ### DORA statement for judges
 
@@ -224,9 +284,13 @@ The project provides **deployment-frequency evidence** through successful main-b
   "status": "ready",
   "engine": "on-device-tensor-dictionary",
   "access_key_required": false,
-  "version": "3.0.0"
+  "version": "3.0.0",
+  "build_date": "2026-08-23T18:00:00Z",
+  "vendored_assets_ok": true
 }
 ```
+
+`build_date` is `"unknown"` for a local `python app.py` run outside Docker, where there is no real build event to report. `vendored_assets_ok` is `false` if any expected `static/mediapipe/` file is missing — recognition will fail even though `status` still reads `"ready"`.
 
 ### `GET /api/v1/public-config`
 

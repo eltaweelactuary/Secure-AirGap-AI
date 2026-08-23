@@ -27,7 +27,7 @@ Do not memorize every word. Use the bold sentences as anchors and keep the deliv
 
 ## 3. Explain the architecture honestly — 75 seconds
 
-> "There is no external AI trust boundary to explain in this system, because there is no external AI call. MediaPipe Hands runs fully in the browser after its first load; the hand-landmark tensor comparison against our dictionary also runs in the browser.
+> "There is no external AI trust boundary to explain in this system, because there is no external AI call. MediaPipe Hands runs fully in the browser, served entirely from our own backend with zero CDN calls; the hand-landmark tensor comparison against our dictionary also runs in the browser.
 >
 > Only the recognized word — a short text label — ever reaches our own local FastAPI service, which looks it up in a fixed local reply dictionary. No camera frame, video, or biometric data is transmitted anywhere."
 

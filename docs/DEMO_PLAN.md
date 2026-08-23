@@ -85,6 +85,6 @@ Say:
 |---|---|
 | Camera fails | Type a phrase directly into the sentence box, show the local reply plus dashboard, then play the backup recording if needed. |
 | Recognition does not match | Retry with a clearer, closer-to-camera gesture; the dictionary threshold is intentionally conservative. |
-| Internet/CDN issue loading MediaPipe | Show the GitHub Pages static demo instead, or the backup recording; MediaPipe's one-time CDN load is the only network dependency in this project. |
+| `docker compose up --build` fails without internet (first build only) | The MediaPipe runtime is vendored in `static/mediapipe/` and baked into the image at build time — there is no CDN dependency at runtime. The only network requirement is pulling base images and Python packages during the *first* `--build`; once built, the image runs with zero egress. Pre-build before going anywhere without internet. |
 | Grafana has no data | Refresh after 10 seconds; Prometheus scrapes every 10 seconds. |
 | Docker problem | Use the local Python app (`python app.py`) plus the saved recording; never debug Docker live. |

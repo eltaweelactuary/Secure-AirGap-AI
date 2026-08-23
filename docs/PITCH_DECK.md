@@ -84,7 +84,7 @@ External AI APIs mean rate limits, billing, outages, and a key that can leak. A 
 
 ### Our approach
 
-- On-device MediaPipe Hands: loads once from a CDN, then works fully offline.
+- On-device MediaPipe Hands: the runtime and model are vendored in the image, served by our own backend, zero CDN calls at runtime.
 - A small, auditable local tensor dictionary — extendable with two lines of code, no training pipeline.
 - A deterministic local reply dictionary: same input, same output, always, with no cost.
 - Per-client rate limiting on the `/chat` endpoint purely to prevent local abuse — not quota protection, because there is no quota.
@@ -170,7 +170,7 @@ On-device accessibility AI, engineered as a real platform rather than a thin API
 
 ### Practical impact
 
-A real communication workflow for deaf users in customer-service contexts, usable with no Internet connection after first load.
+A real communication workflow for deaf users in customer-service contexts, usable with no Internet connection at all once the image is built.
 
 ### Technical completeness
 

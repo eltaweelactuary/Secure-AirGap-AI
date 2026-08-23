@@ -125,8 +125,12 @@ jobs:
         with:
           name: secure-airgap-image
           path: /tmp
+      # Pinned to 0.35.0: the only trivy-action tag protected by GitHub's
+      # immutable-releases feature before the March 2026 supply-chain attack
+      # that force-pushed malicious commits onto older version tags
+      # (GHSA-69fq-xp46-6x23). Do not use an older tag.
       - name: Fail on fixable CRITICAL or HIGH vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           input: /tmp/secure-airgap-ai.tar
           format: table
@@ -135,7 +139,7 @@ jobs:
           severity: CRITICAL,HIGH
           output: trivy-report.txt
       - name: Generate SARIF for GitHub Security
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         if: always()
         with:
           input: /tmp/secure-airgap-ai.tar

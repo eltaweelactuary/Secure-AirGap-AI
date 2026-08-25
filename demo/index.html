@@ -474,7 +474,10 @@
         <div class="fact"><span class="dot"></span><span><b>بلا خادم AI:</b> التعرف على الإشارات يتم بالكامل داخل المتصفح، بلا Gemini أو أي API خارجي.</span></div>
         <div class="fact"><span class="dot"></span><span><b>بلا أسرار:</b> لا يحتوي هذا المشروع على أي مفتاح API من أي نوع.</span></div>
         <div class="fact"><span class="dot"></span><span><b>بلا اتصال شبكي (لهذا العرض):</b> افتح Network tab في المتصفح وستجدها فارغة أثناء الاستخدام.</span></div>
-        <div class="fact"><span class="dot"></span><span><b>النسخة الكاملة:</b> تستخدم MediaPipe Hands + قاموس Tensors محلي، وتعمل عبر Docker Compose كمنصة DevOps حول المحرك.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>محرك مُضمَّن بالكامل:</b> ملفات MediaPipe (JS وWASM والموديل) داخل المشروع نفسه، بلا أي CDN خارجي وقت التشغيل.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>سلسلة توريد موثّقة:</b> كل صورة Docker منشورة موقّعة رقميًا (cosign) ومرفق معها SBOM وإثبات SLSA build-L3.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>جاهز للبيئات المعزولة:</b> بديل Kubernetes + Zarf وأداة <code>ingest_gate</code> للتحقق من أي صورة قبل دخولها بيئة بلا إنترنت.</span></div>
+        <div class="fact"><span class="dot"></span><span><b>النسخة الكاملة:</b> تستخدم MediaPipe Hands + قاموس Tensors محلي، وتعمل عبر Docker Compose أو Kubernetes كمنصة DevOps حول المحرك.</span></div>
       </div>
     </section>
 
@@ -521,14 +524,15 @@
         <div id="reply-box">سيظهر رد المساعد الافتراضي هنا بعد الإرسال.</div>
         <p class="cameraNote">
           لا تُستخدم الكاميرا في هذا العرض الثابت. النسخة الكاملة تطلب صلاحية الكاميرا فقط لتشغيل
-          MediaPipe Hands محليًا؛ لا تُرسل أي صورة لأي خادم أو خدمة ذكاء اصطناعي خارجية.
+          MediaPipe Hands محليًا (ملفاته مُضمَّنة داخل المشروع، بلا أي تحميل من CDN)؛ لا تُرسل أي
+          صورة لأي خادم أو خدمة ذكاء اصطناعي خارجية.
         </p>
       </div>
     </div>
 
     <footer>
       <span>© DevOpsDays Cairo 2026 · Team Takamol · Secure-AirGap-AI</span>
-      <span>Static demo — see <a href="../README.md">README</a> for the full on-device engine and DevOps platform.</span>
+      <span>Static demo — see <a href="../README.md">README</a>, <a href="../k8s/README.md">k8s/</a>, and <a href="../ingest_gate/README.md">ingest_gate/</a> for the full on-device engine and air-gapped delivery platform.</span>
     </footer>
   </div>
 

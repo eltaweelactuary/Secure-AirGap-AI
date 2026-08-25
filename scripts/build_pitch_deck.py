@@ -203,7 +203,7 @@ def add_free_tier_slide():
     header(slide, "Engineering for zero dependency — not quota gambling")
     text_box(slide, "The risk this avoids entirely: external AI APIs mean rate limits, billing, outages, and a key that can leak.", Inches(0.58), Inches(1.68), Inches(11.5), Inches(0.36), 19, MUTED)
     controls = [
-        ("ON-DEVICE ENGINE", "MediaPipe Hands loads once from a CDN, then runs fully offline in the browser.", CYAN),
+        ("ON-DEVICE ENGINE", "MediaPipe Hands (JS, WASM, model) is vendored and served by our own backend — zero CDN calls, ever.", CYAN),
         ("AUDITABLE DICTIONARY", "A small local tensor dictionary — extendable with two lines of code, no training pipeline.", GREEN),
         ("DETERMINISTIC REPLIES", "Same input, same output, always, with zero inference cost.", ORANGE),
         ("LOCAL RATE LIMITING", "Per-client limits on /chat prevent local abuse — there is no external quota to protect.", RED),
@@ -283,6 +283,25 @@ def add_demo_slide():
         text_box(slide, title, Inches(1.62), y + Inches(0.11), Inches(1.4), Inches(0.24), 13, CYAN, True)
         text_box(slide, detail, Inches(3.02), y + Inches(0.11), Inches(7.6), Inches(0.24), 14, WHITE)
     card(slide, "BUSINESS VALUE", "A reusable blueprint for accessibility AI services with no ongoing inference cost and no vendor lock-in.", Inches(10.05), Inches(2.25), Inches(2.35), Inches(2.45), GREEN, 15)
+    footer(slide, 10)
+
+
+def add_supply_chain_slide():
+    slide = prs.slides.add_slide(BLANK)
+    header(slide, "Supply-chain security: verified, not assumed")
+    text_box(slide, "An air gap protects the network. It does not protect what gets carried across it.", Inches(0.58), Inches(1.68), Inches(11.5), Inches(0.36), 19, MUTED)
+    controls = [
+        ("BUILD ONCE", "One image tarball is built; scan, SBOM, and publish all inspect that exact artifact — never a silent rebuild.", CYAN),
+        ("SIGNED + ATTESTED", "Cosign keyless signature, SPDX SBOM, and SLSA build-L3 provenance are attached to every published image.", GREEN),
+        ("INGEST GATE", "A standalone verifier (ingest_gate/) re-checks signature, SBOM, provenance, and vulnerability-DB freshness before trusting an image on the high side.", ORANGE),
+        ("K8S + ZARF DELIVERY", "Hardened Kubernetes manifests (default-deny NetworkPolicy, seccomp) plus a Zarf package for physically transporting the app across the gap.", RED),
+    ]
+    for idx, (title, body, accent) in enumerate(controls):
+        x = Inches(0.6 + (idx % 2) * 6.12)
+        y = Inches(2.35 + (idx // 2) * 1.72)
+        card(slide, title, body, x, y, Inches(5.58), Inches(1.35), accent, 15)
+    rect(slide, Inches(2.15), Inches(5.72), Inches(9.0), Inches(0.65), PANEL, True, PANEL_2)
+    text_box(slide, "A stale vulnerability database can report a clean image and be wrong — we gate on freshness, not just on a scan result", Inches(2.35), Inches(5.94), Inches(8.6), Inches(0.22), 14, WHITE, True, PP_ALIGN.CENTER)
     footer(slide, 9)
 
 
@@ -292,16 +311,16 @@ def add_win_slide():
     cards = [
         ("INNOVATION", "On-device accessibility AI engineered as a real platform, not an API wrapper.", CYAN),
         ("PRACTICAL IMPACT", "A real communication workflow for deaf customer-service users, usable offline.", GREEN),
-        ("COMPLETENESS", "Secure runtime, on-device engine, CI gates, and observability.", ORANGE),
-        ("HONEST ENGINEERING", "Clear dictionary-size and DORA limits—no inflated claims.", RED),
+        ("COMPLETENESS", "Secure runtime, vendored on-device engine, K8s/Zarf delivery, signed supply chain, and observability.", ORANGE),
+        ("HONEST ENGINEERING", "Clear dictionary-size, SLSA, and DORA limits—no inflated claims.", RED),
     ]
     for idx, (title, body, accent) in enumerate(cards):
         x = Inches(0.65 + (idx % 2) * 6.1)
         y = Inches(1.88 + (idx // 2) * 1.73)
         card(slide, title, body, x, y, Inches(5.55), Inches(1.35), accent, 15)
     rect(slide, Inches(1.38), Inches(5.55), Inches(10.6), Inches(0.75), PANEL, True, PANEL_2)
-    text_box(slide, "We are not asking you to trust a slide. We are showing a running service with zero external AI dependency.", Inches(1.72), Inches(5.79), Inches(9.9), Inches(0.25), 16, WHITE, True, PP_ALIGN.CENTER)
-    footer(slide, 10)
+    text_box(slide, "We are not asking you to trust a slide. We are showing a running, signed, independently-verifiable service.", Inches(1.72), Inches(5.79), Inches(9.9), Inches(0.25), 16, WHITE, True, PP_ALIGN.CENTER)
+    footer(slide, 11)
 
 
 def add_thank_you_slide():
@@ -326,6 +345,7 @@ def build():
     add_observability_slide()
     add_dora_slide()
     add_demo_slide()
+    add_supply_chain_slide()
     add_win_slide()
     add_thank_you_slide()
     prs.save(OUTPUT)

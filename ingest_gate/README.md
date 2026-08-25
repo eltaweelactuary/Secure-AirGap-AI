@@ -11,7 +11,7 @@ language demo. It exists to answer one question before an image is deployed:
 |---|---|---|
 | `signature` | The image carries a valid cosign signature from the expected identity | no signature, wrong key/identity, or cosign isn't installed |
 | `sbom-attestation` | A signed SPDX SBOM attestation is attached | missing, unsigned, or wrong identity |
-| `provenance-attestation` | A signed SLSA provenance attestation is attached | missing, unsigned, or wrong identity |
+| `provenance-attestation` | A signed SLSA provenance attestation is attached, signed by the SLSA generator | missing, unsigned, or not signed by the generator |
 | `vulnerability-db-freshness` | The transported Trivy DB was updated recently enough to be worth trusting | metadata missing/unparseable, or older than `--max-db-age-hours` |
 | `vulnerability-rescan` | An independent Trivy scan against the *transported* DB finds no fixable CRITICAL/HIGH | any fixable finding at the configured severity |
 
@@ -59,6 +59,25 @@ python -m ingest_gate ghcr.io/OWNER/secure-airgap-ai@sha256:<digest> \
   --max-db-age-hours 168 \
   --output admission-record.json
 ```
+
+### Two signer identities, not one
+
+The image signature and the SBOM attestation are signed by **this
+repository's** workflow. The SLSA provenance is not — `slsa-github-generator`
+runs the container generator as an isolated reusable workflow (that isolation
+is precisely what makes the provenance non-forgeable), so Fulcio issues that
+certificate to the **generator's** identity instead.
+
+Verifying all three with a single identity therefore rejects every artifact
+the pipeline produces. `--identity-regexp` covers the first two; the
+provenance identity defaults to the generator's published pattern and is
+overridable with `--provenance-identity-regexp` only if you generate
+provenance some other way.
+
+Do **not** "fix" a failing provenance check by widening `--identity-regexp`.
+That one flag also feeds `check_signature`, so widening it would make the
+gate accept a keyless signature from any workflow in any GitHub repository —
+turning the tool's first and most important check into a no-op.
 
 Exit code `0` means admitted; `1` means rejected. The full JSON admission
 record is always printed to stdout (and written to `--output` if given);

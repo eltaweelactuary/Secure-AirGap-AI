@@ -5,11 +5,13 @@ separate, manually-run live smoke test exercises the real tools end to end.
 """
 
 import json
+import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from ingest_gate.checks import (
+    DEFAULT_PROVENANCE_IDENTITY_REGEXP,
     GateConfig,
     check_db_freshness,
     check_provenance_attestation,
@@ -133,6 +135,86 @@ class TestAttestationChecks:
         assert result.passed is False
         called_args = mock_run_tool.call_args[0][0]
         assert "slsaprovenance" in called_args
+
+
+class TestProvenanceSignerIdentity:
+    """Regression guard for a real defect: every check shared one identity.
+
+    The image signature and SBOM attestation are signed by THIS repository's
+    workflow, but slsa-github-generator signs the provenance with its OWN
+    reusable-workflow identity. Passing the caller identity to the provenance
+    check made it reject 100% of artifacts this pipeline produces -- the
+    documented admission command could never succeed. These tests fail if the
+    two identities are ever collapsed back together.
+    """
+
+    CALLER = r"^https://github\.com/eltaweelactuary/Secure-AirGap-AI/.*$"
+
+    def _cfg(self, **kw):
+        return GateConfig(
+            image="img@sha256:aaa",
+            identity_regexp=self.CALLER,
+            oidc_issuer="https://token.actions.githubusercontent.com",
+            **kw,
+        )
+
+    def _identity_in(self, mock_run_tool):
+        argv = mock_run_tool.call_args[0][0]
+        return argv[argv.index("--certificate-identity-regexp") + 1]
+
+    @patch("ingest_gate.checks.run_tool")
+    def test_signature_uses_the_caller_identity(self, mock_run_tool):
+        mock_run_tool.return_value.ok = True
+        mock_run_tool.return_value.tool_missing = False
+        mock_run_tool.return_value.stdout = ""
+        check_signature(self._cfg())
+        assert self._identity_in(mock_run_tool) == self.CALLER
+
+    @patch("ingest_gate.checks.run_tool")
+    def test_sbom_attestation_uses_the_caller_identity(self, mock_run_tool):
+        mock_run_tool.return_value.ok = True
+        mock_run_tool.return_value.tool_missing = False
+        check_sbom_attestation(self._cfg())
+        assert self._identity_in(mock_run_tool) == self.CALLER
+
+    @patch("ingest_gate.checks.run_tool")
+    def test_provenance_uses_the_generator_identity_not_the_caller(self, mock_run_tool):
+        mock_run_tool.return_value.ok = True
+        mock_run_tool.return_value.tool_missing = False
+        check_provenance_attestation(self._cfg())
+        used = self._identity_in(mock_run_tool)
+        assert used == DEFAULT_PROVENANCE_IDENTITY_REGEXP
+        assert used != self.CALLER, "provenance must not be verified with the caller identity"
+
+    @patch("ingest_gate.checks.run_tool")
+    def test_provenance_identity_is_overridable(self, mock_run_tool):
+        mock_run_tool.return_value.ok = True
+        mock_run_tool.return_value.tool_missing = False
+        check_provenance_attestation(self._cfg(provenance_identity_regexp="^custom$"))
+        assert self._identity_in(mock_run_tool) == "^custom$"
+
+    @patch("ingest_gate.checks.run_tool")
+    def test_public_key_mode_ignores_identity_flags_entirely(self, mock_run_tool):
+        mock_run_tool.return_value.ok = True
+        mock_run_tool.return_value.tool_missing = False
+        check_provenance_attestation(
+            GateConfig(image="img@sha256:aaa", public_key="/keys/cosign.pub")
+        )
+        argv = mock_run_tool.call_args[0][0]
+        assert "--key" in argv
+        assert "--certificate-identity-regexp" not in argv
+
+    def test_default_regex_matches_the_real_generator_and_rejects_impostors(self):
+        real = (
+            "https://github.com/slsa-framework/slsa-github-generator"
+            "/.github/workflows/generator_container_slsa3.yml@refs/tags/v2.0.0"
+        )
+        impostor = (
+            "https://github.com/attacker/slsa-github-generator"
+            "/.github/workflows/generator_container_slsa3.yml@refs/tags/v2.0.0"
+        )
+        assert re.match(DEFAULT_PROVENANCE_IDENTITY_REGEXP, real)
+        assert not re.match(DEFAULT_PROVENANCE_IDENTITY_REGEXP, impostor)
 
 
 class TestDbFreshness:

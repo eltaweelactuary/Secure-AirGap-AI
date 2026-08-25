@@ -36,6 +36,12 @@ def build_parser() -> argparse.ArgumentParser:
         "to keyless when the high side has no live path to Fulcio/Rekor",
     )
     parser.add_argument(
+        "--provenance-identity-regexp",
+        help="Expected Fulcio identity for the SLSA provenance attestation. Defaults to the "
+        "slsa-github-generator reusable workflow, which is what actually signs the provenance "
+        "-- NOT your own workflow. Override only if you generate provenance some other way.",
+    )
+    parser.add_argument(
         "--offline-cosign",
         action="store_true",
         help="Pass --offline to cosign (skip live Rekor lookup; requires an "
@@ -69,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         identity_regexp=args.identity_regexp,
         oidc_issuer=args.oidc_issuer,
         public_key=args.public_key,
+        provenance_identity_regexp=args.provenance_identity_regexp,
         offline_cosign=args.offline_cosign,
         trivy_cache_dir=args.trivy_cache_dir,
         max_db_age_hours=args.max_db_age_hours,

@@ -5,6 +5,7 @@ backend only serves a local rule-based Egyptian-Arabic reply dictionary.
 
 import os
 import re
+from collections import deque
 
 import pytest
 from fastapi.testclient import TestClient
@@ -276,13 +277,75 @@ class TestLocalReplyDictionary:
         assert reply in app.REPLY_DICTIONARY.values()
 
 
+@pytest.fixture
+def clean_rate_limiter():
+    """_rate_windows is process-global; isolate tests that flood it."""
+    app._rate_windows.clear()
+    yield
+    app._rate_windows.clear()
+
+
 class TestRateLimiting:
-    def test_client_is_rate_limited_after_threshold(self, monkeypatch):
+    def test_client_is_rate_limited_after_threshold(self, monkeypatch, clean_rate_limiter):
         monkeypatch.setattr(app, "CLIENT_RATE_LIMIT_PER_MIN", 2)
         client_id = "test-client-rate-limit"
         assert app.is_rate_limited(client_id) is False
         assert app.is_rate_limited(client_id) is False
         assert app.is_rate_limited(client_id) is True
+
+    def test_window_expires_and_allows_traffic_again(self, monkeypatch, clean_rate_limiter):
+        """The sliding window must actually slide, not latch closed forever."""
+        monkeypatch.setattr(app, "CLIENT_RATE_LIMIT_PER_MIN", 2)
+        client_id = "test-window-expiry"
+        assert app.is_rate_limited(client_id) is False
+        assert app.is_rate_limited(client_id) is False
+        assert app.is_rate_limited(client_id) is True
+        # Age every timestamp past the 60s window instead of sleeping.
+        app._rate_windows[client_id] = deque(stamp - 61 for stamp in app._rate_windows[client_id])
+        assert app.is_rate_limited(client_id) is False
+
+
+class TestChatEndpointContracts:
+    """Contract tests for the controls the README advertises, at the HTTP layer.
+
+    TestRateLimiting above calls app.is_rate_limited() directly. That unit
+    test passed cleanly while Depends(enforce_client_rate_limit) was removed
+    from the /chat route: the function still worked perfectly, it was just no
+    longer wired to anything. README.md advertises "Per-client sliding-window
+    rate limiting on /chat", so the contract worth testing is the endpoint's
+    observable behaviour, not the helper's.
+
+    These tests drive real requests, so unwiring a dependency fails CI.
+    """
+
+    def test_chat_returns_429_once_the_client_limit_is_exceeded(
+        self, client, monkeypatch, clean_rate_limiter
+    ):
+        monkeypatch.setattr(app, "CLIENT_RATE_LIMIT_PER_MIN", 3)
+        codes = [client.post("/chat", json={"text": "سلام"}).status_code for _ in range(6)]
+        assert codes[:3] == [200, 200, 200], f"first requests should succeed, got {codes}"
+        assert 429 in codes, (
+            "POST /chat is not rate limited at the endpoint -- the "
+            f"enforce_client_rate_limit dependency is not wired to the route. Got {codes}"
+        )
+
+    def test_chat_requires_the_access_key_at_the_endpoint(
+        self, client, access_key, clean_rate_limiter
+    ):
+        """Same reasoning for the auth gate: assert the wire, not the helper."""
+        assert client.post("/chat", json={"text": "سلام"}).status_code == 401
+        ok = client.post("/chat", headers={"X-App-Key": access_key}, json={"text": "سلام"})
+        assert ok.status_code == 200
+
+    def test_rate_limited_response_is_counted_as_an_error_metric(
+        self, client, monkeypatch, clean_rate_limiter
+    ):
+        """A 429 that never reaches Prometheus is invisible to the dashboard."""
+        monkeypatch.setattr(app, "CLIENT_RATE_LIMIT_PER_MIN", 1)
+        for _ in range(4):
+            client.post("/chat", json={"text": "سلام"})
+        metrics = client.get("/metrics").text
+        assert 'airgap_errors_total{type="client_rate_limit"}' in metrics
 
 
 class TestAccessKeyAuthorization:

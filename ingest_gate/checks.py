@@ -12,6 +12,20 @@ from pathlib import Path
 from .models import CheckResult
 from .runner import run_tool
 
+# The SLSA provenance attestation is NOT signed by this repository's workflow.
+# slsa-github-generator runs the container generator as an isolated reusable
+# workflow (that isolation is the whole point -- see the `provenance` job in
+# .github/workflows/main.yml), so Fulcio issues the certificate to the
+# GENERATOR's identity, not the caller's. Verifying provenance with the
+# caller's identity therefore rejects every artifact this pipeline produces.
+# Pattern and version confirmed against the generator's own README for
+# v2.0.0, which also documents the predicate as slsa.dev/provenance/v0.2
+# (hence cosign --type slsaprovenance, not slsaprovenance1).
+DEFAULT_PROVENANCE_IDENTITY_REGEXP = (
+    r"^https://github\.com/slsa-framework/slsa-github-generator"
+    r"/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$"
+)
+
 
 @dataclass
 class GateConfig:
@@ -19,6 +33,7 @@ class GateConfig:
     identity_regexp: str | None = None
     oidc_issuer: str | None = None
     public_key: str | None = None
+    provenance_identity_regexp: str | None = None
     offline_cosign: bool = False
     trivy_cache_dir: str | None = None
     max_db_age_hours: float = 168.0
@@ -29,12 +44,20 @@ class GateConfig:
         return bool(self.identity_regexp and self.oidc_issuer)
 
 
-def _cosign_identity_args(cfg: GateConfig) -> list[str]:
+def _cosign_identity_args(cfg: GateConfig, identity_regexp: str | None = None) -> list[str]:
+    """Build cosign identity flags.
+
+    `identity_regexp` overrides the configured caller identity for artifacts
+    signed by a different party -- currently only the SLSA provenance, see
+    DEFAULT_PROVENANCE_IDENTITY_REGEXP. Public-key mode ignores it: that mode
+    exists for a high side that re-signs artifacts with its own internal key,
+    where every artifact carries the same key regardless of who built it.
+    """
     if cfg.public_key:
         return ["--key", cfg.public_key]
     args = [
         "--certificate-identity-regexp",
-        cfg.identity_regexp,
+        identity_regexp or cfg.identity_regexp,
         "--certificate-oidc-issuer",
         cfg.oidc_issuer,
     ]
@@ -74,13 +97,18 @@ def check_signature(cfg: GateConfig) -> CheckResult:
     )
 
 
-def _check_attestation(cfg: GateConfig, predicate_type: str, name: str) -> CheckResult:
+def _check_attestation(
+    cfg: GateConfig,
+    predicate_type: str,
+    name: str,
+    identity_regexp: str | None = None,
+) -> CheckResult:
     args = [
         "cosign",
         "verify-attestation",
         "--type",
         predicate_type,
-        *_cosign_identity_args(cfg),
+        *_cosign_identity_args(cfg, identity_regexp),
         cfg.image,
     ]
     run = run_tool(args)
@@ -100,7 +128,12 @@ def check_sbom_attestation(cfg: GateConfig) -> CheckResult:
 
 
 def check_provenance_attestation(cfg: GateConfig) -> CheckResult:
-    return _check_attestation(cfg, predicate_type="slsaprovenance", name="provenance-attestation")
+    return _check_attestation(
+        cfg,
+        predicate_type="slsaprovenance",
+        name="provenance-attestation",
+        identity_regexp=cfg.provenance_identity_regexp or DEFAULT_PROVENANCE_IDENTITY_REGEXP,
+    )
 
 
 def check_db_freshness(cfg: GateConfig) -> CheckResult:

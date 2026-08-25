@@ -209,6 +209,8 @@ SLSA build-L3 provenance (slsa-framework/slsa-github-generator, isolated reusabl
       ↓
 Cosign keyless signature + SBOM attestation on the published digest (Fulcio + Rekor, no key management)
       ↓
+Independent re-verification of the published digest with ingest_gate (the same tool the high side runs)
+      ↓
 Deployment and supply-chain evidence summary
 ```
 

@@ -362,6 +362,11 @@ jobs:
           echo "- Image publication: ${{ needs.publish.result }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- SLSA build L3 provenance: ${{ needs.provenance.result }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Cosign signature + SBOM attestation: ${{ needs['sign-and-attest'].result }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Verify with: \`cosign verify --certificate-identity-regexp '.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+          # Exact identity, not a regexp: '.*' accepted a valid signature from
+          # ANY workflow in ANY GitHub repository, which made the signature
+          # cryptographically valid but semantically worthless as a trust
+          # control. Interpolated from GitHub context so it cannot drift if the
+          # repo is renamed or the workflow file is moved.
+          echo "- Verify with: \`cosign verify --certificate-identity ${{ github.server_url }}/${{ github.repository }}/.github/workflows/main.yml@${{ github.ref }} --certificate-oidc-issuer https://token.actions.githubusercontent.com ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Deployment frequency is evidenced by successful main-branch image publications." >> "$GITHUB_STEP_SUMMARY"
           echo "- Lead time, change-failure rate, and MTTR require real deployment/incident data and are not fabricated by this demo." >> "$GITHUB_STEP_SUMMARY"

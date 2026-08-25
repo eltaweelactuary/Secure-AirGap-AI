@@ -215,7 +215,8 @@ Deployment and supply-chain evidence summary
 Every artifact judges or operators can pull is independently verifiable — no step asks you to trust that a later rebuild matches what was scanned:
 
 ```powershell
-cosign verify --certificate-identity-regexp '.*' `
+cosign verify `
+  --certificate-identity https://github.com/eltaweelactuary/Secure-AirGap-AI/.github/workflows/main.yml@refs/heads/main `
   --certificate-oidc-issuer https://token.actions.githubusercontent.com `
   ghcr.io/eltaweelactuary/secure-airgap-ai@<digest-from-the-run-summary>
 ```

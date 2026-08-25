@@ -6,6 +6,7 @@ regains a backend, Socket.IO, access-key header, or Gemini-key coupling. It
 also checks that the required Static Demo Mode disclosure is present.
 """
 
+import re
 from pathlib import Path
 
 DEMO_FILE = Path(__file__).resolve().parents[1] / "demo" / "index.html"
@@ -44,3 +45,38 @@ def test_static_demo_discloses_it_is_a_simulation():
     html = _read_demo_html()
     assert "Static Demo Mode" in html
     assert "بدون أي طلب شبكة" in html or "لا يوجد أي اتصال بأي خادم" in html
+
+
+def _external_urls(html):
+    return set(re.findall(r'https?://[^\s"<>)]+', html))
+
+
+def _anchor_urls(html):
+    return set(re.findall(r'<a[^>]*href="([^"]+)"', html, flags=re.IGNORECASE))
+
+
+def test_external_origins_appear_only_in_anchor_links():
+    """The demo may LINK to GitHub, but must never LOAD anything off-site.
+
+    FORBIDDEN_MARKERS above is a denylist of constructs and would not catch,
+    say, a stylesheet <link> or an <img> pointing at a CDN. This is the
+    positive form: every absolute URL on the page must be a user-clickable
+    <a href>, never a resource the browser fetches on load.
+    """
+    html = _read_demo_html()
+    loaded_off_site = sorted(_external_urls(html) - _anchor_urls(html))
+    assert not loaded_off_site, (
+        "the static demo must not load anything from a third-party origin "
+        f"(links are fine, loads are not): {loaded_off_site}"
+    )
+
+
+def test_that_guard_would_catch_an_off_site_resource():
+    """Prove the check above can fail; a guard never shown failing is decorative."""
+    bad = '<link rel="stylesheet" href="https://cdn.example.com/x.css">'
+    assert _external_urls(bad) - _anchor_urls(bad), "an off-site <link> must be detected"
+
+
+def test_that_guard_permits_a_plain_github_link():
+    ok = '<a href="https://github.com/owner/repo" rel="noopener">code</a>'
+    assert not (_external_urls(ok) - _anchor_urls(ok))

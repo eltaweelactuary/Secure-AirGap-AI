@@ -4,6 +4,7 @@ backend only serves a local rule-based Egyptian-Arabic reply dictionary.
 """
 
 import os
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +12,50 @@ from fastapi.testclient import TestClient
 os.environ.setdefault("APP_ACCESS_KEY", "")
 
 import app  # noqa: E402
+
+# --- egress invariant detection -------------------------------------------
+# Shared by the live guard (against the served page) and by the self-tests
+# that prove the guard catches known-bad input. Same code path both ways:
+# a guard that is never shown to fail is not evidence of anything.
+
+FETCHING_CONSTRUCTS = (
+    (r'from\s+"([^"]+)"', "ES module import"),
+    (r'fetch\(\s*"([^"]+)"', "fetch() call"),
+    (r'src\s*=\s*"([^"]+)"', "src attribute"),
+    (r'href\s*=\s*"([^"]+)"', "href attribute"),
+    (r'modelAssetPath\s*:\s*"([^"]+)"', "MediaPipe model path"),
+    (r'forVisionTasks\(\s*"([^"]+)"', "MediaPipe WASM fileset path"),
+)
+
+
+def _strip_html_comments(html: str) -> str:
+    """HTML comments never cause a fetch, so a doc link in one is harmless."""
+    return re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
+
+
+def external_origins(html: str) -> list[str]:
+    """Every absolute http(s) URL outside an HTML comment."""
+    return re.findall(r"https?://[^\s\"'`<>)]+", _strip_html_comments(html))
+
+
+def offsite_fetch_urls(html: str) -> list[tuple[str, str]]:
+    """(label, url) for any fetching construct that is not same-origin.
+
+    Catches protocol-relative URLs (//evil.com/x) too, which carry no scheme
+    and would otherwise slip past external_origins().
+    """
+    body = _strip_html_comments(html)
+    bad = []
+    for pattern, label in FETCHING_CONSTRUCTS:
+        for url in re.findall(pattern, body):
+            if url.startswith("//") or not (url.startswith("/") or url.startswith("#")):
+                bad.append((label, url))
+    return bad
+
+
+def count_fetch_constructs(html: str) -> int:
+    body = _strip_html_comments(html)
+    return sum(len(re.findall(p, body)) for p, _ in FETCHING_CONSTRUCTS)
 
 
 @pytest.fixture
@@ -77,12 +122,84 @@ class TestVendoredRecognitionEngine:
             ), f"{path} did not serve (status {response.status_code})"
             assert len(response.content) > 0, f"{path} served an empty body"
 
-    def test_index_does_not_reference_a_third_party_cdn(self, client):
-        html = client.get("/").text.lower()
-        for marker in ("cdn.jsdelivr.net", "storage.googleapis.com", "window.vision"):
-            assert (
-                marker not in html
-            ), f"index.html must not reference '{marker}' (CDN/UMD regression)"
+    def test_index_has_no_external_origin_anywhere(self, client):
+        """Positive invariant, not a denylist of known-bad hosts.
+
+        This replaced a three-string denylist (cdn.jsdelivr.net,
+        storage.googleapis.com, window.vision). That guard passed cleanly
+        while the vendored import was swapped to unpkg.com, because unpkg
+        simply was not on the list -- the project's central zero-egress claim
+        was effectively unenforced. Asserting the absence of ANY absolute URL
+        cannot be defeated by picking a different host.
+        """
+        offenders = external_origins(client.get("/").text)
+        assert not offenders, (
+            "index.html must not contain any absolute URL -- the recognition "
+            "engine is vendored and the page must be fully same-origin. "
+            f"Found: {sorted(set(offenders))}"
+        )
+
+    def test_every_fetching_construct_in_index_is_same_origin(self, client):
+        html = client.get("/").text
+        offsite = offsite_fetch_urls(html)
+        assert not offsite, f"non-same-origin fetch constructs in index.html: {offsite}"
+        assert count_fetch_constructs(html), (
+            "found no fetching constructs at all -- the FETCHING_CONSTRUCTS "
+            "patterns have gone stale and this guard is no longer checking anything"
+        )
+
+
+class TestEgressGuardActuallyCatchesRegressions:
+    """The guard must be shown to fail, not just to pass.
+
+    Each sample below is a real regression this project has already seen or
+    could plausibly see. If any of these stops being detected, the guard has
+    silently become decorative -- which is exactly what happened to the
+    denylist it replaced.
+    """
+
+    def test_catches_the_unpkg_regression_that_defeated_the_old_denylist(self):
+        html = (
+            '<script type="module">import { X } from '
+            '"https://unpkg.com/@mediapipe/tasks-vision@0.10.0/vision_bundle.mjs";</script>'
+        )
+        assert external_origins(html)
+        assert offsite_fetch_urls(html)
+
+    def test_catches_jsdelivr(self):
+        html = '<script src="https://cdn.jsdelivr.net/npm/thing.js"></script>'
+        assert external_origins(html)
+        assert offsite_fetch_urls(html)
+
+    def test_catches_a_host_nobody_thought_to_denylist(self):
+        html = '<script type="module">import { X } from "https://esm.sh/some-package";</script>'
+        assert external_origins(html), "an arbitrary new CDN host must still be caught"
+
+    def test_catches_protocol_relative_url_with_no_scheme(self):
+        html = '<script src="//evil.example.com/payload.js"></script>'
+        assert not external_origins(html), "no scheme, so the URL scan cannot see it"
+        assert offsite_fetch_urls(html), "the same-origin check must catch it instead"
+
+    def test_catches_a_remote_model_asset_path(self):
+        html = 'modelAssetPath: "https://storage.googleapis.com/mediapipe-models/x.task",'
+        assert external_origins(html)
+
+    def test_does_not_fire_on_a_url_inside_an_html_comment(self):
+        html = (
+            "<!-- see https://example.com/docs for background -->"
+            '<script src="/static/x.js"></script>'
+        )
+        assert not external_origins(html)
+        assert not offsite_fetch_urls(html)
+
+    def test_does_not_fire_on_the_current_same_origin_page(self):
+        html = (
+            '<script type="module">import { X } from "/static/mediapipe/vision_bundle.mjs";'
+            'fetch("/chat");</script><a href="#samples">x</a>'
+        )
+        assert not external_origins(html)
+        assert not offsite_fetch_urls(html)
+        assert count_fetch_constructs(html) >= 3
 
 
 class TestFreshnessSignals:
